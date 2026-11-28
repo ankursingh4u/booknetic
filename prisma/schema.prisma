@@ -1,0 +1,514 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model Workspace {
+  id          String    @id @default(cuid())
+  domain      String    @unique
+  accessToken String
+  scope       String
+  timezone    String    @default("UTC")
+  currency    String    @default("USD")
+  email       String?
+  plan        Plan      @default(FREE)
+  trialEndsAt DateTime?
+  onboardedAt DateTime?
+  uninstalledAt DateTime?
+  googleRefreshToken String?
+  googleCalendarId   String?
+  googleSyncError    String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  sites        Site[]
+  professionals Professional[]
+  offerings    Offering[]
+  appointments Appointment[]
+  templates    MessageTemplate[]
+  rosterSeats  RosterSeat[]
+  analytics    AnalyticsSnapshot[]
+  standbyRequests StandbyRequest[]
+  subscription Subscription?
+  seatMeterEntries SeatMeterEntry[]
+  holds        Hold[]
+  inboundEvents InboundEvent[]
+  dispatchTasks DispatchTask[]
+  calendarOAuthStates CalendarOAuthState[]
+  extraHours   ExtraHours[]
+  auditEntries AuditEntry[]
+
+  @@index([domain])
+}
+
+/** Audit trail of staff/team access to records containing customer personal data. */
+model AuditEntry {
+  id          String    @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  actor       String
+  action      String
+  recordCount Int
+  createdAt   DateTime  @default(now())
+
+  @@index([workspaceId, createdAt])
+}
+
+enum Plan {
+  FREE
+  STANDARD
+  PRO
+  PRO_PLUS
+}
+
+model Subscription {
+  id                 String    @id @default(cuid())
+  workspaceId        String    @unique
+  workspace          Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  plan               Plan
+  status             String
+  shopifyChargeId    String?
+  shopifyShopGid     String?
+  seatMeterActive    Boolean   @default(false)
+  currentPeriodStart DateTime?
+  currentPeriodEnd   DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+}
+
+model RosterSeat {
+  id              String    @id @default(cuid())
+  workspaceId     String
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  email           String
+  professionalId  String?
+  active          Boolean   @default(true)
+  inviteTokenHash String?   @unique
+  inviteExpiresAt DateTime?
+  billingConsentAt DateTime?
+  sessionVersion  Int       @default(0)
+  createdAt       DateTime  @default(now())
+
+  seatMeterEntries SeatMeterEntry[]
+
+  @@unique([workspaceId, email])
+}
+
+model Site {
+  id            String    @id @default(cuid())
+  workspaceId   String
+  workspace     Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name          String
+  address       String?
+  timezone      String
+  posLocationId String?
+  active        Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+
+  offerings    Offering[]
+  appointments Appointment[]
+  closures     Closure[]
+  holds        Hold[]
+  extraHours   ExtraHours[]
+
+  @@index([workspaceId])
+}
+
+model Professional {
+  id          String    @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  firstName   String
+  lastName    String
+  email       String
+  phone       String?
+  contactLink String?
+  imageUrl    String?
+  bio         String?
+  timezone    String
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+
+  siteIds      String[]
+  offerings    OfferingProfessional[]
+  scheduleRules ScheduleRule[]
+  appointments Appointment[]
+  closures     Closure[]
+  leaveRequests LeaveRequest[]
+  holds        Hold[]
+  calendarOAuthStates CalendarOAuthState[]
+  extraHours   ExtraHours[]
+
+  @@index([workspaceId, active])
+}
+
+model LeaveRequest {
+  id             String       @id @default(cuid())
+  workspaceId    String
+  professionalId String
+  professional   Professional @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+  startAt        DateTime
+  endAt          DateTime
+  reason         String?
+  status         String       @default("PENDING")
+  createdAt      DateTime     @default(now())
+
+  @@index([workspaceId, status])
+}
+
+model Offering {
+  id              String        @id @default(cuid())
+  workspaceId     String
+  workspace       Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  siteId          String
+  site            Site          @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  title           String
+  slug            String
+  description     String?
+  durationMin     Int
+  slotIntervalMin Int?
+  customerCancelCutoffHours Int @default(0)
+  customerRescheduleCutoffHours Int @default(0)
+  bufferBefore    Int           @default(0)
+  bufferAfter     Int           @default(0)
+  capacity        Int           @default(1)
+  isPrivate       Boolean       @default(true)
+  priceCents      Int           @default(0)
+  depositPolicy   DepositPolicy @default(NONE)
+  depositValue    Int           @default(0)
+  variantId       String?
+  minNoticeHours  Int           @default(1)
+  maxAdvanceDays  Int           @default(60)
+  active          Boolean       @default(true)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  professionals  OfferingProfessional[]
+  scheduleRules  ScheduleRule[]
+  appointments   Appointment[]
+  intakeFields   IntakeField[]
+  holds          Hold[]
+
+  @@unique([workspaceId, slug])
+  @@index([workspaceId, active])
+}
+
+enum DepositPolicy {
+  NONE
+  FIXED
+  PERCENT
+  FULL
+}
+
+model OfferingProfessional {
+  offeringId     String
+  professionalId String
+  offering       Offering     @relation(fields: [offeringId], references: [id], onDelete: Cascade)
+  professional   Professional @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+  @@id([offeringId, professionalId])
+}
+
+model ScheduleRule {
+  id             String        @id @default(cuid())
+  workspaceId    String
+  professionalId String?
+  professional   Professional? @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+  offeringId     String?
+  offering       Offering?     @relation(fields: [offeringId], references: [id], onDelete: Cascade)
+  weekday        Int
+  startTime      String
+  endTime        String
+  timezone       String
+  createdAt      DateTime      @default(now())
+
+  @@index([workspaceId, professionalId, weekday])
+}
+
+/** Explicit extra opening hours for one date; weekly schedule rules remain in effect. */
+model ExtraHours {
+  id             String        @id @default(cuid())
+  workspaceId    String
+  workspace      Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  siteId         String
+  site           Site          @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  professionalId String?
+  professional   Professional? @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+  startAt        DateTime
+  endAt          DateTime
+  timezone       String
+  note           String?
+  createdAt      DateTime      @default(now())
+
+  @@index([workspaceId, siteId, startAt])
+  @@index([workspaceId, professionalId, startAt])
+}
+
+model Closure {
+  id             String        @id @default(cuid())
+  workspaceId    String
+  siteId         String?
+  site           Site?         @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  professionalId String?
+  professional   Professional? @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+  startAt        DateTime
+  endAt          DateTime
+  reason         String?
+  createdAt      DateTime      @default(now())
+
+  @@index([workspaceId, startAt])
+}
+
+model Appointment {
+  id              String            @id @default(cuid())
+  workspaceId     String
+  workspace       Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  offeringId      String
+  offering        Offering          @relation(fields: [offeringId], references: [id])
+  professionalId  String
+  professional    Professional      @relation(fields: [professionalId], references: [id])
+  siteId          String
+  site            Site              @relation(fields: [siteId], references: [id])
+
+  quantity        Int               @default(1)
+  idempotencyKey  String?
+  holdId          String?           @unique
+  hold            Hold?             @relation(fields: [holdId], references: [id])
+  paidCents       Int               @default(0)
+  priceCents      Int               @default(0)
+  currency        String            @default("USD")
+  orderLineId     String?
+  orderId         String?
+  customerId      String?
+  customerEmail   String
+  customerName    String?
+  customerPhone   String?
+
+  startAt         DateTime
+  endAt           DateTime
+  status          AppointmentStatus @default(PENDING)
+
+  notes           String?
+  source          String            @default("widget")
+  rescheduleToken String            @unique @default(uuid())
+  cancelToken     String            @unique @default(uuid())
+  googleEventId   String?
+  googleEventCalendarId String?
+  checkedInAt     DateTime?
+  checkedInBy     String?
+  contactLink     String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  intakeResponses IntakeResponse[]
+  dispatchLogs    DispatchLog[]
+  dispatchTasks   DispatchTask[]
+
+  @@unique([workspaceId, idempotencyKey])
+  @@unique([workspaceId, orderLineId])
+  @@index([workspaceId, status, startAt])
+  @@index([workspaceId, startAt])
+  @@index([orderId])
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+  NO_SHOW
+  NEEDS_REVIEW
+}
+
+model IntakeField {
+  id          String   @id @default(cuid())
+  workspaceId String
+  offeringId  String
+  offering    Offering @relation(fields: [offeringId], references: [id], onDelete: Cascade)
+  label       String
+  type        String
+  required    Boolean  @default(false)
+  options     String[]
+  sortOrder   Int      @default(0)
+  active      Boolean  @default(true)
+}
+
+model IntakeResponse {
+  id            String      @id @default(cuid())
+  appointmentId String
+  appointment   Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  fieldId       String
+  value         String
+  @@index([appointmentId])
+}
+
+model MessageTemplate {
+  id          String    @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  type        String
+  channel     String    @default("email")
+  subject     String?
+  body        String
+  enabled     Boolean   @default(true)
+  offsetMin   Int?
+  @@unique([workspaceId, type, channel])
+}
+
+model DispatchLog {
+  id            String       @id @default(cuid())
+  dedupeKey     String       @unique
+  appointmentId String?
+  appointment   Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  type          String
+  sentAt        DateTime     @default(now())
+  @@index([type, sentAt])
+}
+
+model AnalyticsSnapshot {
+  id          String    @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  forDate     DateTime
+  highlights  String[]
+  nudge       String?
+  model       String    @default("claude-haiku")
+  createdAt   DateTime  @default(now())
+  @@unique([workspaceId, forDate])
+}
+
+model StandbyRequest {
+  id             String    @id @default(cuid())
+  workspaceId    String
+  workspace      Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  offeringId     String
+  professionalId String?
+  customerEmail  String
+  desiredStart   DateTime
+  desiredEnd     DateTime
+  notifiedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  @@index([workspaceId, offeringId])
+}
+
+/** Shopify authentication sessions, per the shopify-app-react-router session storage contract. */
+model Session {
+  id            String    @id
+  shop          String
+  state         String
+  isOnline      Boolean   @default(false)
+  scope         String?
+  expires       DateTime?
+  accessToken   String
+  refreshToken  String?
+  refreshTokenExpires DateTime?
+  userId        BigInt?
+  firstName     String?
+  lastName      String?
+  email         String?
+  accountOwner  Boolean   @default(false)
+  locale        String?
+  collaborator  Boolean?  @default(false)
+  emailVerified Boolean?  @default(false)
+
+  @@index([shop])
+}
+
+/** Temporary slot hold while checkout is in progress; the race-safety backstop. */
+model Hold {
+  id             String        @id @default(uuid())
+  workspaceId    String
+  workspace      Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  offeringId     String
+  offering       Offering      @relation(fields: [offeringId], references: [id])
+  professionalId String
+  professional   Professional  @relation(fields: [professionalId], references: [id])
+  siteId         String
+  site           Site          @relation(fields: [siteId], references: [id])
+  startAt        DateTime
+  endAt          DateTime
+  quantity       Int           @default(1)
+  expiresAt      DateTime
+  idempotencyKey String
+  priceCents     Int
+  dueCents       Int           @default(0)
+  depositPolicy  DepositPolicy @default(NONE)
+  answers        Json          @default("[]")
+  checkoutId     String?
+  checkoutUrl    String?
+  checkoutStartedAt DateTime?
+  currency       String
+  variantId      String?
+  createdAt      DateTime      @default(now())
+  appointment    Appointment?
+
+  @@unique([workspaceId, idempotencyKey])
+  @@index([workspaceId, professionalId, expiresAt])
+}
+
+model InboundEvent {
+  id          String    @id @default(uuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  externalId  String
+  topic       String
+  payload     Json
+  processedAt DateTime?
+  attempts    Int       @default(0)
+  lastError   String?
+  createdAt   DateTime  @default(now())
+  @@unique([workspaceId, externalId])
+  @@index([processedAt, createdAt])
+}
+
+model DispatchTask {
+  id              String      @id @default(uuid())
+  workspaceId     String
+  workspace       Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  appointmentId   String
+  appointment     Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  kind            String
+  dedupeKey       String      @unique
+  expectedStartAt DateTime
+  runAt           DateTime
+  completedAt     DateTime?
+  attempts        Int         @default(0)
+  lastError       String?
+  createdAt       DateTime    @default(now())
+  @@index([completedAt, runAt])
+}
+
+model CalendarOAuthState {
+  id             String        @id @default(uuid())
+  workspaceId    String
+  workspace      Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  professionalId String?
+  professional   Professional? @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+  nonceHash      String
+  verifier       String
+  expiresAt      DateTime
+  usedAt         DateTime?
+  @@index([expiresAt])
+}
+
+model SeatMeterEntry {
+  id             String     @id @default(uuid())
+  workspaceId    String
+  workspace      Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  rosterSeatId   String
+  rosterSeat     RosterSeat @relation(fields: [rosterSeatId], references: [id], onDelete: Cascade)
+  shopifyShopGid String
+  periodStart    DateTime
+  periodEnd      DateTime
+  occurredAt     DateTime
+  submittedAt    DateTime?
+  attempts       Int        @default(0)
+  lastError      String?
+  @@unique([workspaceId, rosterSeatId, periodStart])
+  @@index([submittedAt, attempts])
+}

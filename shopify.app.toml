@@ -1,0 +1,33 @@
+name = "Booknetic"
+client_id = "a77f681a1b6d47085b1a743737f34976"
+application_url = "https://booknetic.site"
+embedded = true
+
+[access_scopes]
+scopes = "read_products,write_products,read_publications,write_publications,read_orders,write_orders,read_draft_orders,write_draft_orders,read_customers,write_customers,read_locations"
+
+[webhooks]
+api_version = "2026-07"
+
+  [[webhooks.subscriptions]]
+  topics = ["app/uninstalled"]
+  uri = "/webhooks/app/uninstalled"
+
+  [[webhooks.subscriptions]]
+  topics = ["orders/create", "orders/cancelled", "orders/paid", "refunds/create"]
+  uri = "/webhooks/orders"
+
+  [[webhooks.subscriptions]]
+  compliance_topics = ["customers/data_request", "customers/redact", "shop/redact"]
+  uri = "/webhooks/compliance"
+
+[auth]
+redirect_urls = ["https://booknetic.site/auth/callback"]
+
+[app_proxy]
+url = "https://booknetic.site/proxy"
+subpath = "booknetic"
+prefix = "apps"
+
+[build]
+automatically_update_urls_on_dev = true
