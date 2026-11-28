@@ -4,11 +4,12 @@ import { Form, useActionData, useLoaderData, useNavigation } from "react-router"
 import { Page, Card, BlockStack, InlineStack, Text, Button, Badge, EmptyState } from "@shopify/polaris";
 import { requireWorkspace } from "../core/auth/admin.server";
 import { getRawClient } from "../core/db/client.server";
+import { logAccess } from "../modules/audit/access-log.server";
 import { previewAvailability } from "../modules/scheduling/availability.server";
 import { createAppointmentDirect, ReservationError } from "../modules/reservations/service.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
-  const { workspace, db } = await requireWorkspace(request);
+  const { workspace, db, session } = await requireWorkspace(request);
   const url = new URL(request.url);
   const offerings = await db.offering.findMany({ where: { active: true }, select: { id: true, title: true, siteId: true }, orderBy: { title: "asc" } });
   const offeringId = url.searchParams.get("offeringId") || offerings[0]?.id;
@@ -23,6 +24,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
     where: { status: { in: ["PENDING", "CONFIRMED"] }, startAt: { gte: DateTime.utc().toJSDate() } },
     orderBy: { startAt: "asc" }, take: 25,
   });
+  await logAccess(db, workspace.id, String(session.onlineAccessInfo?.associated_user.id ?? "merchant"), "view_bookings", upcoming.length);
 
   return { offerings, offeringId, slots: slots.slice(0, 20), upcoming, timezone: workspace.timezone ?? "UTC" };
 }
@@ -96,7 +98,10 @@ export default function Bookings() {
 
       <Card>
         <BlockStack gap="300">
-          <Text as="h2" variant="headingMd">Upcoming appointments</Text>
+          <InlineStack align="space-between" blockAlign="center">
+            <Text as="h2" variant="headingMd">Upcoming appointments</Text>
+            <Button url="/app/bookings.csv" external>Export CSV</Button>
+          </InlineStack>
           {upcoming.length === 0 ? <Text as="p" tone="subdued">Nothing booked yet.</Text> : upcoming.map((appointment) => (
             <InlineStack key={appointment.id} align="space-between">
               <Text as="span">{DateTime.fromJSDate(appointment.startAt).setZone(timezone).toFormat("ccc LLL d, HH:mm")} — {appointment.customerEmail}</Text>
