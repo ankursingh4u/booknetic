@@ -67,6 +67,10 @@ describe.skipIf(!TEST_DATABASE_URL)("holds -> appointment promotion (real Postgr
 
     const stored = await client.appointment.findMany({ where: { holdId: hold.id } });
     expect(stored).toHaveLength(1);
+
+    const tasks = await client.dispatchTask.findMany({ where: { appointmentId: first.id } });
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0]?.kind).toBe("CONFIRMATION");
   });
 
   it("returns the same hold for a repeated idempotency key instead of double-booking", async () => {

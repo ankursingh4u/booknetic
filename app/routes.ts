@@ -4,6 +4,7 @@ export default [
   { path: "auth/*", file: "routes/auth.$.tsx" },
   { path: "webhooks/*", file: "routes/webhooks.ts" },
   { path: "proxy/:endpoint", file: "routes/proxy.ts" },
+  { path: "booking/:token", file: "routes/booking-portal.tsx" },
   { path: "health", file: "routes/health.ts" },
   { path: "app", file: "routes/app.tsx", children: [
     { index: true, file: "routes/app._index.tsx" },

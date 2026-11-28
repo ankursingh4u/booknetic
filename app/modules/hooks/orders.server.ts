@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { runLockedTransaction } from "../../core/db/transaction.server";
+import { cancelAppointment } from "../reservations/cancel.server";
 import { promoteHoldToAppointment, ReservationError } from "../reservations/holds.server";
 
 export const HOLD_LINE_PROPERTY = "_Booknetic Hold";
@@ -65,14 +66,15 @@ export async function processPaidOrder(client: PrismaClient, workspaceId: string
   }
 }
 
-/** Cancelling the order cancels whatever appointment(s) it produced — a direct DB update, not
- * routed through the booking-creation lock, since removing occupancy can't itself race. */
-export async function processOrderCancellation(client: PrismaClient, workspaceId: string, payload: unknown) {
+/** Cancelling the order cancels whatever appointment(s) it produced — removing occupancy can't
+ * itself race, so this isn't routed through the booking-creation lock. */
+export async function processOrderCancellation(client: PrismaClient, workspaceId: string, payload: unknown, now = new Date()) {
   const { id } = z.object({ id: z.union([z.number(), z.string()]).transform(String) }).parse(payload);
-  await client.appointment.updateMany({
+  const matching = await client.appointment.findMany({
     where: { workspaceId, orderId: id, status: { in: ["PENDING", "CONFIRMED", "NEEDS_REVIEW"] } },
-    data: { status: "CANCELLED" },
+    select: { id: true },
   });
+  for (const appointment of matching) await cancelAppointment(client, workspaceId, appointment.id, now);
 }
 
 /** app/uninstalled: revoke the stored access token immediately; keep the workspace row (and its

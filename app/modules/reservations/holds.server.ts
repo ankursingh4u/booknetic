@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { runLockedTransaction } from "../../core/db/transaction.server";
+import { queueAppointmentNotification } from "../comms/outbox.server";
 import { assertSlotCapacity, ReservationError } from "./capacity.server";
 
 export { ReservationError };
@@ -62,7 +63,7 @@ export async function promoteHoldToAppointment(client: PrismaClient, workspaceId
       offeringId: hold.offeringId, professionalId: hold.professionalId, startAt: hold.startAt, endAt: hold.endAt, quantity: hold.quantity,
     }, now, hold.id);
 
-    return tx.appointment.create({
+    const appointment = await tx.appointment.create({
       data: {
         workspaceId, offeringId: hold.offeringId, professionalId: hold.professionalId, siteId: hold.siteId,
         startAt: hold.startAt, endAt: hold.endAt, quantity: hold.quantity, status: "CONFIRMED",
@@ -71,5 +72,7 @@ export async function promoteHoldToAppointment(client: PrismaClient, workspaceId
         priceCents: hold.priceCents, paidCents: order.paidCents, currency: hold.currency, source: "shopify",
       },
     });
+    await queueAppointmentNotification(tx, workspaceId, appointment.id, "CONFIRMATION", now);
+    return appointment;
   }, [hold.professionalId]);
 }

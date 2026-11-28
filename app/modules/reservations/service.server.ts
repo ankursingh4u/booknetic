@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import { runLockedTransaction } from "../../core/db/transaction.server";
+import { queueAppointmentNotification } from "../comms/outbox.server";
 import { assertSlotCapacity, ReservationError } from "./capacity.server";
 import { directAppointmentInputSchema, type DirectAppointmentInput } from "./schema";
 
@@ -12,7 +13,7 @@ export async function createAppointmentDirect(client: PrismaClient, workspaceId:
   const data = directAppointmentInputSchema.parse(input);
   return runLockedTransaction(client, workspaceId, async (tx) => {
     await assertSlotCapacity(tx, data, now);
-    return tx.appointment.create({
+    const appointment = await tx.appointment.create({
       data: {
         workspaceId, offeringId: data.offeringId, professionalId: data.professionalId, siteId: data.siteId,
         startAt: data.startAt, endAt: data.endAt, quantity: data.quantity, status: "CONFIRMED",
@@ -21,5 +22,7 @@ export async function createAppointmentDirect(client: PrismaClient, workspaceId:
         priceCents: 0, currency: "USD", source: "admin",
       },
     });
+    await queueAppointmentNotification(tx, workspaceId, appointment.id, "CONFIRMATION", now);
+    return appointment;
   }, [data.professionalId]);
 }
