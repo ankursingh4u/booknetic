@@ -5,5 +5,7 @@ export default [
   { path: "health", file: "routes/health.ts" },
   { path: "app", file: "routes/app.tsx", children: [
     { index: true, file: "routes/app._index.tsx" },
+    { path: "catalog", file: "routes/app.catalog.tsx" },
+    { path: "schedules", file: "routes/app.schedules.tsx" },
   ] },
 ];

@@ -30,6 +30,8 @@ export default function App() {
     <PolarisProvider i18n={translations} linkComponent={EmbeddedLink}>
       <NavMenu>
         <Link to="/app" rel="home">Appointments</Link>
+        <Link to="/app/catalog">Catalog</Link>
+        <Link to="/app/schedules">Schedules</Link>
       </NavMenu>
       <Outlet />
     </PolarisProvider>

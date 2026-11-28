@@ -49,6 +49,22 @@
 .bkn-login-card button:disabled { opacity: 0.6; }
 .bkn-status { position: fixed; bottom: var(--bkn-space-4); right: var(--bkn-space-4); font-size: 14px; color: var(--bkn-accent); }
 
+#booknetic-admin select, #booknetic-admin textarea { min-height: var(--bkn-touch); font: inherit; }
+.bkn-form { display: grid; gap: var(--bkn-space-4); }
+.bkn-field { display: grid; gap: var(--bkn-space-2); min-width: 0; }
+.bkn-field label, .bkn-options legend { font-weight: 600; }
+.bkn-field input, .bkn-field textarea, .bkn-field select {
+  width: 100%; box-sizing: border-box; color: var(--bkn-ink); background: var(--bkn-surface);
+  border: 1px solid var(--bkn-line); border-radius: 8px; padding: var(--bkn-space-2) var(--bkn-space-3); font: inherit;
+}
+.bkn-field span { font-size: 14px; color: #5a6b62; }
+.bkn-form-grid { display: grid; gap: var(--bkn-space-4); }
+.bkn-options { border: 1px solid var(--bkn-line); border-radius: 8px; padding: var(--bkn-space-3); }
+.bkn-options label { display: flex; align-items: center; min-height: var(--bkn-touch); gap: var(--bkn-space-2); }
+#booknetic-admin .bkn-options input { min-height: 20px; width: 20px; }
+@media (min-width: 480px) { .bkn-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .bkn-form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
 @media (min-width: 768px) { .bkn-login-card { padding: var(--bkn-space-8); } }
 @media (prefers-reduced-motion: reduce) {
   #booknetic-admin *, #booknetic-admin *::before, #booknetic-admin *::after {

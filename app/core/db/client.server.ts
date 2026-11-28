@@ -69,6 +69,6 @@ export async function findWorkspaceIdentity(domain: string) {
   assertVerifiedDomain(domain);
   return prisma.workspace.findUnique({
     where: { domain },
-    select: { id: true, domain: true, plan: true, onboardedAt: true },
+    select: { id: true, domain: true, plan: true, onboardedAt: true, timezone: true },
   });
 }
