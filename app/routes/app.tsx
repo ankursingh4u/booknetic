@@ -33,6 +33,7 @@ export default function App() {
         <Link to="/app/bookings">Bookings</Link>
         <Link to="/app/catalog">Catalog</Link>
         <Link to="/app/schedules">Schedules</Link>
+        <Link to="/app/team">Team</Link>
       </NavMenu>
       <Outlet />
     </PolarisProvider>

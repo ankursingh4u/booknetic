@@ -65,6 +65,12 @@
 @media (min-width: 480px) { .bkn-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 1024px) { .bkn-form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
+.bkn-team { max-width: 720px; margin-inline: auto; padding: var(--bkn-space-4); display: grid; gap: var(--bkn-space-6); font-size: var(--bkn-font-body); }
+.bkn-team h1 { font-size: var(--bkn-font-heading); line-height: 1.3; }
+.bkn-team h2 { font-weight: 700; font-size: 20px; margin-bottom: var(--bkn-space-3); }
+.bkn-team section { background: var(--bkn-surface); border: 1px solid var(--bkn-line); padding: var(--bkn-space-4); border-radius: var(--bkn-radius); }
+.bkn-team p { margin-block: var(--bkn-space-2); overflow-wrap: anywhere; }
+
 @media (min-width: 768px) { .bkn-login-card { padding: var(--bkn-space-8); } }
 @media (prefers-reduced-motion: reduce) {
   #booknetic-admin *, #booknetic-admin *::before, #booknetic-admin *::after {
