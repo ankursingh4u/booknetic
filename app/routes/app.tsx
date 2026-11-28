@@ -35,6 +35,7 @@ export default function App() {
         <Link to="/app/schedules">Schedules</Link>
         <Link to="/app/team">Team</Link>
         <Link to="/app/calendar">Calendar</Link>
+        <Link to="/app/insights">Insights</Link>
       </NavMenu>
       <Outlet />
     </PolarisProvider>

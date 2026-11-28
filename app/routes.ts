@@ -18,5 +18,6 @@ export default [
     { path: "bookings", file: "routes/app.bookings.tsx" },
     { path: "team", file: "routes/app.team.tsx" },
     { path: "calendar", file: "routes/app.calendar.tsx" },
+    { path: "insights", file: "routes/app.insights.tsx" },
   ] },
 ];
