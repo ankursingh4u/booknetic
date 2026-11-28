@@ -1,6 +1,8 @@
 export default [
   { index: true, file: "routes/_index.tsx" },
   { path: "auth/login", file: "routes/auth.login.tsx" },
+  { path: "auth/google/start", file: "routes/auth.google.start.tsx" },
+  { path: "auth/google/callback", file: "routes/auth.google.callback.ts" },
   { path: "auth/*", file: "routes/auth.$.tsx" },
   { path: "webhooks/*", file: "routes/webhooks.ts" },
   { path: "proxy/:endpoint", file: "routes/proxy.ts" },
@@ -15,5 +17,6 @@ export default [
     { path: "schedules", file: "routes/app.schedules.tsx" },
     { path: "bookings", file: "routes/app.bookings.tsx" },
     { path: "team", file: "routes/app.team.tsx" },
+    { path: "calendar", file: "routes/app.calendar.tsx" },
   ] },
 ];

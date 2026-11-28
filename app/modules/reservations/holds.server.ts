@@ -1,6 +1,8 @@
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { runLockedTransaction } from "../../core/db/transaction.server";
+import { googleOAuthConfig } from "../calendar/config.server";
+import { syncAppointmentToCalendar } from "../calendar/sync.server";
 import { queueAppointmentNotification } from "../comms/outbox.server";
 import { assertSlotCapacity, ReservationError } from "./capacity.server";
 
@@ -55,7 +57,7 @@ export async function promoteHoldToAppointment(client: PrismaClient, workspaceId
   const hold = await client.hold.findFirst({ where: { id: holdId } });
   if (!hold) throw new ReservationError("Hold not found");
 
-  return runLockedTransaction(client, workspaceId, async (tx) => {
+  const appointment = await runLockedTransaction(client, workspaceId, async (tx) => {
     const alreadyPromoted = await tx.appointment.findFirst({ where: { holdId } });
     if (alreadyPromoted) return alreadyPromoted;
 
@@ -75,4 +77,8 @@ export async function promoteHoldToAppointment(client: PrismaClient, workspaceId
     await queueAppointmentNotification(tx, workspaceId, appointment.id, "CONFIRMATION", now);
     return appointment;
   }, [hold.professionalId]);
+
+  const { clientId, clientSecret } = googleOAuthConfig();
+  await syncAppointmentToCalendar(client, workspaceId, appointment.id, clientId, clientSecret, now);
+  return appointment;
 }
