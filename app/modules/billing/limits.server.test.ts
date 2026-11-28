@@ -45,4 +45,11 @@ describe("requireActivePlan", () => {
     const result = await requireActivePlan("/app/billing", db as never, "workspace-1", fakeAdmin(false) as never);
     expect(result.active).toBe(false);
   });
+
+  it("fails open — a billing-check error never blocks the merchant out of their own admin", async () => {
+    const db = fakeDb();
+    const brokenAdmin = { graphql: vi.fn(async () => { throw new Error("Admin API unavailable"); }) };
+    const result = await requireActivePlan("/app/catalog", db as never, "workspace-1", brokenAdmin as never);
+    expect(result.active).toBe(true);
+  });
 });

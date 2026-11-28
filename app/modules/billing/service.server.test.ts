@@ -50,4 +50,26 @@ describe("syncBilling", () => {
     expect(result.active).toBe(false);
     expect(result.subscriptionName).toBeNull();
   });
+
+  it("does not treat the free Managed Pricing plan as a paid, active subscription", async () => {
+    const admin = fakeAdmin([{ name: "free", status: "ACTIVE", test: false }]);
+    const upsert = vi.fn(async ({ create }: { create: Record<string, unknown> }) => create);
+    const db = { subscription: { upsert } };
+
+    const result = await syncBilling(db as never, "workspace-1", admin as never);
+
+    expect(result.active).toBe(false);
+    expect(result.subscriptionName).toBe("free");
+    expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ create: expect.objectContaining({ plan: "FREE" }) }));
+  });
+
+  it("maps each public plan name to its Plan enum value", async () => {
+    const db = { subscription: { upsert: vi.fn(async ({ create }: { create: Record<string, unknown> }) => create) } };
+    for (const [name, expected] of [["standard", "STANDARD"], ["pro", "PRO"], ["pro-plus", "PRO_PLUS"]] as const) {
+      const admin = fakeAdmin([{ name, status: "ACTIVE", test: false }]);
+      const result = await syncBilling(db as never, "workspace-1", admin as never);
+      expect(result.active).toBe(true);
+      expect(db.subscription.upsert).toHaveBeenLastCalledWith(expect.objectContaining({ create: expect.objectContaining({ plan: expected }) }));
+    }
+  });
 });
