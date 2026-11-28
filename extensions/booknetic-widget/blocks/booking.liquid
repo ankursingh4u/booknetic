@@ -1,0 +1,36 @@
+<div
+  id="bkn-root-{{ block.id }}"
+  data-booknetic
+  data-block-id="{{ block.id }}"
+  data-offering-id="{{ block.settings.offering_id | escape }}"
+  data-variant-id="{{ product.selected_or_first_available_variant.id }}"
+  data-mode="{{ block.settings.mode }}"
+  data-variant="{{ block.settings.variant }}"
+  data-accent="{{ block.settings.accent }}"
+  data-button-label="{{ block.settings.button_label | escape }}"
+  {{ block.shopify_attributes }}
+>
+  <p role="status">Loading available times…</p>
+  <noscript>Please enable JavaScript to book an appointment, or contact the store.</noscript>
+</div>
+{% schema %}
+{
+  "name": "Booknetic booking",
+  "target": "section",
+  "javascript": "booknetic.js",
+  "stylesheet": "booknetic.css",
+  "settings": [
+    { "type": "text", "id": "offering_id", "label": "Offering ID", "info": "Find this in Booknetic admin under Catalog." },
+    { "type": "select", "id": "mode", "label": "Display", "default": "popup", "options": [
+      { "value": "popup", "label": "Popup" },
+      { "value": "inline", "label": "Inline" }
+    ] },
+    { "type": "select", "id": "variant", "label": "Style", "default": "bold", "options": [
+      { "value": "bold", "label": "Bold" },
+      { "value": "soft", "label": "Soft" }
+    ] },
+    { "type": "color", "id": "accent", "label": "Accent", "default": "#0f7a5c" },
+    { "type": "text", "id": "button_label", "label": "Button label", "default": "Book now" }
+  ]
+}
+{% endschema %}

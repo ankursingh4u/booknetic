@@ -1,0 +1,10 @@
+{
+  "loading": "Loading available times…",
+  "no_slots": "No times available right now — check back soon.",
+  "error": "Something went wrong. Please try again.",
+  "confirm_title": "Confirm your time",
+  "cta_close": "Close",
+  "cta_book": "Book",
+  "held": "Held for 15 minutes — complete checkout to confirm.",
+  "need_product": "This offering isn't linked to a product yet — contact the store to complete your booking."
+}

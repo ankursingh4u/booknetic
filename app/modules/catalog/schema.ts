@@ -16,4 +16,4 @@ export const offeringInputSchema = z.object({
   professionalIds: z.array(z.string().min(1)).default([]),
 });
 
-export type OfferingInput = z.infer<typeof offeringInputSchema>;
+export type OfferingInput = z.input<typeof offeringInputSchema>;

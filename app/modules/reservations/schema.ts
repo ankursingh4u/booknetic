@@ -13,4 +13,4 @@ export const directAppointmentInputSchema = z.object({
   notes: z.string().trim().max(2000).optional(),
 }).refine((input) => input.endAt > input.startAt, "endAt must be after startAt");
 
-export type DirectAppointmentInput = z.infer<typeof directAppointmentInputSchema>;
+export type DirectAppointmentInput = z.input<typeof directAppointmentInputSchema>;
