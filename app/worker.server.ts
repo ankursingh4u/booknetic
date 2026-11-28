@@ -17,6 +17,7 @@ async function main(): Promise<void> {
   const boss = new PgBoss(databaseUrl);
   boss.on("error", (error) => console.error("Booknetic worker (pg-boss) error:", error));
   await boss.start();
+  await boss.createQueue("notifications-tick");
   await boss.schedule("notifications-tick", "* * * * *", {});
   await boss.work("notifications-tick", async () => { await tick(); });
   console.log("Booknetic worker started");
