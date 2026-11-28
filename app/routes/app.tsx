@@ -29,7 +29,8 @@ export default function App() {
   return <ShopifyProvider embedded apiKey={apiKey}>
     <PolarisProvider i18n={translations} linkComponent={EmbeddedLink}>
       <NavMenu>
-        <Link to="/app" rel="home">Appointments</Link>
+        <Link to="/app" rel="home">Home</Link>
+        <Link to="/app/bookings">Bookings</Link>
         <Link to="/app/catalog">Catalog</Link>
         <Link to="/app/schedules">Schedules</Link>
       </NavMenu>
