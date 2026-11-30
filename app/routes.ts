@@ -1,5 +1,7 @@
 export default [
   { index: true, file: "routes/_index.tsx" },
+  { path: "privacy", file: "routes/privacy.tsx" },
+  { path: "terms", file: "routes/terms.tsx" },
   { path: "auth/login", file: "routes/auth.login.tsx" },
   { path: "auth/google/start", file: "routes/auth.google.start.tsx" },
   { path: "auth/google/callback", file: "routes/auth.google.callback.ts" },

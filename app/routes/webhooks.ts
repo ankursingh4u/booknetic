@@ -4,6 +4,7 @@ import { authenticate } from "../core/auth/shopify.server";
 import { findWorkspaceIdentity, getRawClient } from "../core/db/client.server";
 import { recordInboundEvent } from "../modules/hooks/dedupe.server";
 import { processAppUninstalled, processOrderCancellation, processPaidOrder } from "../modules/hooks/orders.server";
+import { processCustomersDataRequest, processCustomersRedact, processShopRedact } from "../modules/hooks/privacy.server";
 
 const SUPPORTED_TOPICS = [
   "ORDERS_CREATE", "ORDERS_PAID", "ORDERS_CANCELLED", "REFUNDS_CREATE", "APP_UNINSTALLED",
@@ -38,9 +39,13 @@ async function processTopic(client: PrismaClient, workspaceId: string, topic: st
       return processOrderCancellation(client, workspaceId, payload);
     case "APP_UNINSTALLED":
       return processAppUninstalled(client, workspaceId, new Date());
+    case "CUSTOMERS_DATA_REQUEST":
+      return processCustomersDataRequest(client, workspaceId, payload);
+    case "CUSTOMERS_REDACT":
+      return processCustomersRedact(client, workspaceId, payload);
+    case "SHOP_REDACT":
+      return processShopRedact(client, workspaceId);
     default:
-      // GDPR mandatory topics (customer data request/redact, shop redact) are acknowledged and
-      // deduped above; actual data export/erasure lands in a later phase alongside /privacy.
       return undefined;
   }
 }
