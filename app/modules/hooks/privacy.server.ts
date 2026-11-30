@@ -8,11 +8,17 @@ const customerPayloadSchema = z.object({
   }).optional(),
 });
 
-function customerMatchClauses(customer: { id?: string; email?: string | null }) {
-  const clauses: Record<string, string>[] = [];
-  if (customer.email) clauses.push({ customerEmail: customer.email });
-  if (customer.id) clauses.push({ customerId: customer.id });
-  return clauses;
+/** customerEmail is encrypted at rest (see app/core/crypto/pii-extension.server.ts), so it can't
+ * be matched in a SQL WHERE clause — this loads the workspace's appointments (Prisma decrypts
+ * customerEmail transparently on the way out) and matches in application code instead. customerId
+ * is not encrypted and could in principle be matched in SQL, but a single pass covers both. */
+async function findMatchingAppointments(client: PrismaClient, workspaceId: string, customer: { id?: string; email?: string | null }) {
+  const candidates = await client.appointment.findMany({
+    where: { workspaceId },
+    select: { id: true, customerId: true, customerEmail: true, startAt: true, status: true },
+  });
+  return candidates.filter((a) =>
+    (customer.email && a.customerEmail === customer.email) || (customer.id && a.customerId === customer.id));
 }
 
 /** customers/data_request: Shopify requires only that the request be acknowledged and processed
@@ -22,13 +28,9 @@ function customerMatchClauses(customer: { id?: string; email?: string | null }) 
 export async function processCustomersDataRequest(client: PrismaClient, workspaceId: string, payload: unknown) {
   const { customer } = customerPayloadSchema.parse(payload);
   if (!customer) return;
-  const clauses = customerMatchClauses(customer);
-  if (clauses.length === 0) return;
+  if (!customer.email && !customer.id) return;
 
-  const matches = await client.appointment.findMany({
-    where: { workspaceId, OR: clauses },
-    select: { id: true, startAt: true, status: true },
-  });
+  const matches = await findMatchingAppointments(client, workspaceId, customer);
   console.log(
     `Booknetic customers/data_request: workspace ${workspaceId} has ${matches.length} matching appointment(s):`,
     matches.map((m) => m.id),
@@ -40,11 +42,13 @@ export async function processCustomersDataRequest(client: PrismaClient, workspac
 export async function processCustomersRedact(client: PrismaClient, workspaceId: string, payload: unknown) {
   const { customer } = customerPayloadSchema.parse(payload);
   if (!customer) return;
-  const clauses = customerMatchClauses(customer);
-  if (clauses.length === 0) return;
+  if (!customer.email && !customer.id) return;
+
+  const matches = await findMatchingAppointments(client, workspaceId, customer);
+  if (matches.length === 0) return;
 
   await client.appointment.updateMany({
-    where: { workspaceId, OR: clauses },
+    where: { workspaceId, id: { in: matches.map((m) => m.id) } },
     data: { customerId: null, customerEmail: "", customerName: null, customerPhone: null, notes: null },
   });
 }

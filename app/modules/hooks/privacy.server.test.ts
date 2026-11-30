@@ -4,13 +4,12 @@ import { processCustomersDataRequest, processCustomersRedact, processShopRedact 
 function fakeDb(appointments: Record<string, unknown>[]) {
   return {
     appointment: {
-      findMany: vi.fn(async ({ where }: { where: { workspaceId: string; OR: Record<string, unknown>[] } }) =>
-        appointments.filter((a) =>
-          where.OR.some((clause) => Object.entries(clause).every(([key, value]) => a[key] === value)))),
-      updateMany: vi.fn(async ({ where, data }: { where: { workspaceId: string; OR: Record<string, unknown>[] }; data: Record<string, unknown> }) => {
+      findMany: vi.fn(async ({ where }: { where: { workspaceId: string } }) =>
+        appointments.filter((a) => a.workspaceId === where.workspaceId)),
+      updateMany: vi.fn(async ({ where, data }: { where: { workspaceId: string; id: { in: string[] } }; data: Record<string, unknown> }) => {
         let count = 0;
         for (const a of appointments) {
-          if (where.OR.some((clause) => Object.entries(clause).every(([key, value]) => a[key] === value))) {
+          if (a.workspaceId === where.workspaceId && where.id.in.includes(a.id as string)) {
             Object.assign(a, data);
             count++;
           }
@@ -26,7 +25,7 @@ function fakeDb(appointments: Record<string, unknown>[]) {
 
 describe("processCustomersDataRequest", () => {
   it("looks up matching appointments by customer email without throwing", async () => {
-    const appointments = [{ id: "a1", customerEmail: "alex@example.com", customerId: null }];
+    const appointments = [{ id: "a1", workspaceId: "workspace-1", customerEmail: "alex@example.com", customerId: null }];
     const db = fakeDb(appointments);
     await expect(processCustomersDataRequest(db as never, "workspace-1", { customer: { email: "alex@example.com" } })).resolves.toBeUndefined();
     expect(db.appointment.findMany).toHaveBeenCalled();
@@ -41,7 +40,7 @@ describe("processCustomersDataRequest", () => {
 
 describe("processCustomersRedact", () => {
   it("anonymizes PII on matching appointments but leaves the row (and revenue history) intact", async () => {
-    const appointments = [{ id: "a1", customerEmail: "alex@example.com", customerId: null, customerName: "Alex", priceCents: 1000 }];
+    const appointments = [{ id: "a1", workspaceId: "workspace-1", customerEmail: "alex@example.com", customerId: null, customerName: "Alex", priceCents: 1000 }];
     const db = fakeDb(appointments);
 
     await processCustomersRedact(db as never, "workspace-1", { customer: { email: "alex@example.com" } });
@@ -52,12 +51,21 @@ describe("processCustomersRedact", () => {
   });
 
   it("does not touch appointments for a different customer", async () => {
-    const appointments = [{ id: "a1", customerEmail: "other@example.com", customerId: null, customerName: "Other" }];
+    const appointments = [{ id: "a1", workspaceId: "workspace-1", customerEmail: "other@example.com", customerId: null, customerName: "Other" }];
     const db = fakeDb(appointments);
 
     await processCustomersRedact(db as never, "workspace-1", { customer: { email: "alex@example.com" } });
 
     expect(appointments[0]!.customerEmail).toBe("other@example.com");
+  });
+
+  it("matches by customer id as well as email", async () => {
+    const appointments = [{ id: "a1", workspaceId: "workspace-1", customerEmail: "alex@example.com", customerId: "42", customerName: "Alex" }];
+    const db = fakeDb(appointments);
+
+    await processCustomersRedact(db as never, "workspace-1", { customer: { id: 42 } });
+
+    expect(appointments[0]!.customerEmail).toBe("");
   });
 });
 

@@ -1,9 +1,14 @@
 import { PrismaClient } from "@prisma/client";
 import { z } from "zod";
+import { piiEncryptionExtensionArgs } from "../crypto/pii-extension.server";
 import { assertWorkspaceId, scopeWorkspaceQuery, validateWorkspaceReferences } from "../tenancy/scope.server";
 
 const globalForPrisma = globalThis as unknown as { booknetic__prisma?: PrismaClient };
-const prisma = globalForPrisma.booknetic__prisma ?? new PrismaClient();
+/** PII encryption is applied here, on the base singleton, so every consumer inherits it: the raw
+ * client, the workspace-scoped client ($extends'd on top of this one below), and the transaction
+ * Proxy (scopeTransactionClient), which forwards to the already-extended `tx` this client's own
+ * $transaction() produces. */
+const prisma = globalForPrisma.booknetic__prisma ?? (new PrismaClient().$extends(piiEncryptionExtensionArgs) as unknown as PrismaClient);
 if (process.env.NODE_ENV !== "production") globalForPrisma.booknetic__prisma = prisma;
 
 /** Shared by the top-level client and by scoped transaction clients (app/core/db/transaction.server.ts) —
