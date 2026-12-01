@@ -34,12 +34,16 @@
     }
   }
 
+  function productForm(root) {
+    var section = root.closest(".shopify-section") || document;
+    return section.querySelector('form[action*="/cart/add"]') || document.querySelector('form[action*="/cart/add"]');
+  }
+
   // Which of the product's variant ids is currently selected — checked in the same order a
   // shopper's intent is clearest: the native form's own hidden input, then the URL (deep links
   // and back/forward navigation), then whatever the block was rendered with server-side.
   function currentVariant(root, productVariants) {
-    var form = root.closest(".shopify-section") ? root.closest(".shopify-section").querySelector('form[action*="/cart/add"]') : null;
-    if (!form) form = document.querySelector('form[action*="/cart/add"]');
+    var form = productForm(root);
     var formVariant = form ? (form.querySelector('[name="id"]') || {}).value : null;
     var urlVariant = new URL(window.location.href).searchParams.get("variant");
     var candidates = [formVariant, urlVariant, root.getAttribute("data-variant-id")];
@@ -93,16 +97,56 @@
       });
     }
 
-    function render(hidden) {
-      root.textContent = "";
-      if (hidden) { root.hidden = true; return; }
-      root.hidden = false;
-      if (mode === "popup") root.appendChild(trigger);
-      else root.appendChild(panel);
+    // Takeover state for the native Buy/Add-to-cart buttons on the product's own form: once this
+    // product's selected variant is linked to an offering, buying it directly would skip picking
+    // a time entirely, so the native controls are hidden and our own control takes their place.
+    var nativeForm = null;
+    var nativeHidden = [];
+    var ourControl = mode === "popup" ? trigger : panel;
+
+    function restoreNative() {
+      nativeHidden.forEach(function (entry) {
+        entry.button.hidden = entry.wasHidden;
+        if (entry.display) entry.button.style.setProperty("display", entry.display, entry.priority);
+        else entry.button.style.removeProperty("display");
+      });
+      nativeHidden = [];
+      if (ourControl.parentNode) ourControl.parentNode.removeChild(ourControl);
+      nativeForm = null;
     }
 
-    function loadOffering(offeringId, variantId) {
-      render(false);
+    function takeoverNative(form) {
+      if (nativeForm === form) return;
+      restoreNative();
+      nativeForm = form;
+      var buttons = form.querySelectorAll('button[type="submit"], input[type="submit"], [name="add"], .shopify-payment-button, [data-shopify="payment-button"]');
+      var anchor = null;
+      buttons.forEach(function (button) {
+        nativeHidden.push({ button: button, wasHidden: button.hidden, display: button.style.getPropertyValue("display"), priority: button.style.getPropertyPriority("display") });
+        if (!anchor) anchor = button;
+        button.hidden = true;
+        button.style.setProperty("display", "none", "important");
+      });
+      if (anchor) anchor.before(ourControl); else form.appendChild(ourControl);
+    }
+
+    // takeover=true only when we've confirmed the shopper's selected variant is the one linked
+    // to this offering — explicit/manual placements fall back to the block's own position, since
+    // a merchant may have dropped the widget somewhere with no related cart form at all.
+    function render(hidden, takeover) {
+      root.textContent = "";
+      if (hidden) { root.hidden = true; restoreNative(); return; }
+      // root itself carries no visible box (see booknetic.css) when empty, so it's safe to leave
+      // visible even in takeover mode — the overlay/panel it hosts on open still needs to render.
+      root.hidden = false;
+      var form = takeover ? productForm(root) : null;
+      if (form) { takeoverNative(form); return; }
+      restoreNative();
+      root.appendChild(ourControl);
+    }
+
+    function loadOffering(offeringId, variantId, takeover) {
+      render(false, takeover);
       panel.innerHTML = '<p class="bkn-status" role="status">' + STRINGS.loading + "</p>";
       fetch(proxyUrl("slots?offeringId=" + encodeURIComponent(offeringId) + "&days=14"))
         .then(function (res) { if (!res.ok) throw new Error("slots"); return res.json(); })
@@ -114,7 +158,7 @@
     var lastResolvedVariant = null;
 
     function resolveAndLoad() {
-      if (explicitOfferingId) { loadOffering(explicitOfferingId, root.getAttribute("data-variant-id") || productVariants[0]); return; }
+      if (explicitOfferingId) { loadOffering(explicitOfferingId, root.getAttribute("data-variant-id") || productVariants[0], false); return; }
       if (!productVariants.length) { render(true); return; }
       var variant = currentVariant(root, productVariants);
       if (variant === lastResolvedVariant && catalogCache) return;
@@ -127,10 +171,10 @@
           return service.variantId && String(service.variantId).split("/").pop() === variant;
         });
         if (!match) { render(true); return; }
-        loadOffering(match.id, variant);
+        loadOffering(match.id, variant, true);
       }).catch(function () {
         panel.innerHTML = '<p class="bkn-status" role="alert">' + STRINGS.error + "</p>";
-        render(false);
+        render(false, false);
       });
     }
 
