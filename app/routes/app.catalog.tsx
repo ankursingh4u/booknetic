@@ -136,14 +136,68 @@ function ProductSetup({ initialVariantId, priceCents, creationKey, currency }: {
   </div>;
 }
 
+// Keyed by editing?.id in the parent so every field's state (including price, which ProductSetup
+// needs as a live value) resets fresh when switching edit targets — a plain useState here would
+// otherwise keep whatever value was current when this component first mounted, silently
+// resubmitting that stale price on every subsequent save of a different (or no) offering.
+function OfferingForm({ editing, sites, professionals, linkedIds, creationKey, currency, onDone }: {
+  editing?: Record<string, unknown>; sites: { id: string; name: string }[];
+  professionals: { id: string; firstName: string; lastName: string }[]; linkedIds: string[];
+  creationKey: string; currency: string; onDone: () => void;
+}) {
+  const navigation = useNavigation();
+  const [priceCents, setPriceCents] = useState(String(editing?.priceCents ?? 0));
+
+  return <Form method="post" className="bkn-form" onSubmit={onDone}>
+    <input type="hidden" name="id" value={editing?.id as string ?? ""} />
+    <div className="bkn-field"><label htmlFor="title">Title</label>
+      <input id="title" name="title" defaultValue={editing?.title as string} required /></div>
+    <div className="bkn-field"><label htmlFor="slug">URL name (slug)</label>
+      <input id="slug" name="slug" defaultValue={editing?.slug as string} pattern="[a-z0-9]+(-[a-z0-9]+)*" required />
+      <span>Lowercase letters, numbers, and hyphens only.</span></div>
+    <div className="bkn-field"><label htmlFor="description">Description</label>
+      <textarea id="description" name="description" defaultValue={editing?.description as string ?? ""} /></div>
+    <div className="bkn-form-grid">
+      <div className="bkn-field"><label htmlFor="durationMin">Duration (minutes)</label>
+        <input id="durationMin" name="durationMin" type="number" min={1} defaultValue={String(editing?.durationMin ?? 30)} required /></div>
+      <div className="bkn-field"><label htmlFor="capacity">Capacity</label>
+        <input id="capacity" name="capacity" type="number" min={1} defaultValue={String(editing?.capacity ?? 1)} /></div>
+      <div className="bkn-field"><label htmlFor="priceCents">Price (cents)</label>
+        <input id="priceCents" name="priceCents" type="number" min={0} value={priceCents} onChange={(event) => setPriceCents(event.target.value)} /></div>
+      <div className="bkn-field"><label htmlFor="bufferBefore">Buffer before (minutes)</label>
+        <input id="bufferBefore" name="bufferBefore" type="number" min={0} defaultValue={String(editing?.bufferBefore ?? 0)} /></div>
+      <div className="bkn-field"><label htmlFor="bufferAfter">Buffer after (minutes)</label>
+        <input id="bufferAfter" name="bufferAfter" type="number" min={0} defaultValue={String(editing?.bufferAfter ?? 0)} /></div>
+      <div className="bkn-field"><label htmlFor="minNoticeHours">Minimum notice (hours)</label>
+        <input id="minNoticeHours" name="minNoticeHours" type="number" min={0} defaultValue={String(editing?.minNoticeHours ?? 1)} /></div>
+      <div className="bkn-field"><label htmlFor="maxAdvanceDays">Maximum advance (days)</label>
+        <input id="maxAdvanceDays" name="maxAdvanceDays" type="number" min={1} defaultValue={String(editing?.maxAdvanceDays ?? 60)} /></div>
+      <div className="bkn-field"><label htmlFor="siteId">Site</label>
+        <select id="siteId" name="siteId" defaultValue={editing?.siteId as string ?? sites[0]?.id}>
+          {sites.map((site) => <option key={site.id} value={site.id}>{site.name}</option>)}
+        </select></div>
+    </div>
+    <fieldset className="bkn-options">
+      <legend>Professionals</legend>
+      {professionals.map((professional) => <label key={professional.id}>
+        <input type="checkbox" name="professionalIds" value={professional.id} defaultChecked={linkedIds.includes(professional.id)} />
+        {`${professional.firstName} ${professional.lastName}`.trim()}
+      </label>)}
+    </fieldset>
+    <ProductSetup initialVariantId={editing?.variantId as string ?? ""} priceCents={Number(priceCents) || 0} creationKey={creationKey} currency={currency} />
+    <InlineStack gap="200">
+      <Button submit variant="primary" loading={navigation.state !== "idle"}>{editing ? "Save changes" : "Create offering"}</Button>
+      {editing ? <Button onClick={onDone}>Cancel</Button> : null}
+    </InlineStack>
+  </Form>;
+}
+
 export default function Catalog() {
   const { offerings, sites, professionals, linkedByOffering, currency, creationKey: loaderCreationKey } = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
-  const navigation = useNavigation();
   const [editingId, setEditingId] = useState<string | null>(null);
   const editing = offerings.find((o) => o.id === editingId) as Record<string, unknown> | undefined;
   const linkedIds = editing ? linkedByOffering[editing.id as string] ?? [] : [];
-  const [priceCents, setPriceCents] = useState(String(editing?.priceCents ?? 0));
   const creationKey = actionData && !actionData.ok ? actionData.creationKey || loaderCreationKey : loaderCreationKey;
   const themeLink = useFetcher<typeof themeLinkLoader>();
   useEffect(() => { if (themeLink.data?.url) window.open(themeLink.data.url, "_top"); }, [themeLink.data]);
@@ -157,49 +211,8 @@ export default function Catalog() {
           <Text as="h2" variant="headingMd">{editing ? "Edit offering" : "New offering"}</Text>
           {sites.length === 0 ? <EmptyState heading="No sites yet" image="">
             <p>A default site is created automatically the first time you open this page.</p>
-          </EmptyState> : <Form method="post" className="bkn-form" key={editing?.id as string ?? "new"}
-            onSubmit={() => setEditingId(null)}>
-            <input type="hidden" name="id" value={editing?.id as string ?? ""} />
-            <div className="bkn-field"><label htmlFor="title">Title</label>
-              <input id="title" name="title" defaultValue={editing?.title as string} required /></div>
-            <div className="bkn-field"><label htmlFor="slug">URL name (slug)</label>
-              <input id="slug" name="slug" defaultValue={editing?.slug as string} pattern="[a-z0-9]+(-[a-z0-9]+)*" required />
-              <span>Lowercase letters, numbers, and hyphens only.</span></div>
-            <div className="bkn-field"><label htmlFor="description">Description</label>
-              <textarea id="description" name="description" defaultValue={editing?.description as string ?? ""} /></div>
-            <div className="bkn-form-grid">
-              <div className="bkn-field"><label htmlFor="durationMin">Duration (minutes)</label>
-                <input id="durationMin" name="durationMin" type="number" min={1} defaultValue={String(editing?.durationMin ?? 30)} required /></div>
-              <div className="bkn-field"><label htmlFor="capacity">Capacity</label>
-                <input id="capacity" name="capacity" type="number" min={1} defaultValue={String(editing?.capacity ?? 1)} /></div>
-              <div className="bkn-field"><label htmlFor="priceCents">Price (cents)</label>
-                <input id="priceCents" name="priceCents" type="number" min={0} value={priceCents} onChange={(event) => setPriceCents(event.target.value)} /></div>
-              <div className="bkn-field"><label htmlFor="bufferBefore">Buffer before (minutes)</label>
-                <input id="bufferBefore" name="bufferBefore" type="number" min={0} defaultValue={String(editing?.bufferBefore ?? 0)} /></div>
-              <div className="bkn-field"><label htmlFor="bufferAfter">Buffer after (minutes)</label>
-                <input id="bufferAfter" name="bufferAfter" type="number" min={0} defaultValue={String(editing?.bufferAfter ?? 0)} /></div>
-              <div className="bkn-field"><label htmlFor="minNoticeHours">Minimum notice (hours)</label>
-                <input id="minNoticeHours" name="minNoticeHours" type="number" min={0} defaultValue={String(editing?.minNoticeHours ?? 1)} /></div>
-              <div className="bkn-field"><label htmlFor="maxAdvanceDays">Maximum advance (days)</label>
-                <input id="maxAdvanceDays" name="maxAdvanceDays" type="number" min={1} defaultValue={String(editing?.maxAdvanceDays ?? 60)} /></div>
-              <div className="bkn-field"><label htmlFor="siteId">Site</label>
-                <select id="siteId" name="siteId" defaultValue={editing?.siteId as string ?? sites[0]?.id}>
-                  {sites.map((site) => <option key={site.id} value={site.id}>{site.name}</option>)}
-                </select></div>
-            </div>
-            <fieldset className="bkn-options">
-              <legend>Professionals</legend>
-              {professionals.map((professional) => <label key={professional.id}>
-                <input type="checkbox" name="professionalIds" value={professional.id} defaultChecked={linkedIds.includes(professional.id)} />
-                {`${professional.firstName} ${professional.lastName}`.trim()}
-              </label>)}
-            </fieldset>
-            <ProductSetup initialVariantId={editing?.variantId as string ?? ""} priceCents={Number(priceCents) || 0} creationKey={creationKey} currency={currency} />
-            <InlineStack gap="200">
-              <Button submit variant="primary" loading={navigation.state !== "idle"}>{editing ? "Save changes" : "Create offering"}</Button>
-              {editing ? <Button onClick={() => setEditingId(null)}>Cancel</Button> : null}
-            </InlineStack>
-          </Form>}
+          </EmptyState> : <OfferingForm key={editing?.id as string ?? "new"} editing={editing} sites={sites} professionals={professionals}
+            linkedIds={linkedIds} creationKey={creationKey} currency={currency} onDone={() => setEditingId(null)} />}
           {editing?.variantId ? <Button loading={themeLink.state !== "idle"} disabled={themeLink.state !== "idle"}
             onClick={() => themeLink.load("/app/catalog/theme-link?variantId=" + encodeURIComponent(editing.variantId as string))}>
             Add booking widget to theme
