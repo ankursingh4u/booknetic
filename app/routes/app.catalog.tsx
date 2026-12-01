@@ -198,12 +198,8 @@ function OfferingForm({ editing, sites, professionals, linkedIds, creationKey, c
         {`${professional.firstName} ${professional.lastName}`.trim()}
       </label>)}
     </fieldset>
-    {editing ? (
-      <ProductSetup initialVariantId={editing?.variantId as string ?? ""} priceCents={Number(priceCents) || 0} creationKey={creationKey} currency={currency}
-        onVariantPriced={(cents) => setPriceCents(String(cents))} />
-    ) : Number(priceCents) > 0 ? (
-      <Text as="p" tone="subdued">Save this offering first, then link a Shopify product here for paid bookings.</Text>
-    ) : null}
+    <ProductSetup initialVariantId={editing?.variantId as string ?? ""} priceCents={Number(priceCents) || 0} creationKey={creationKey} currency={currency}
+      onVariantPriced={(cents) => setPriceCents(String(cents))} />
     <InlineStack gap="200">
       <Button submit variant="primary" loading={navigation.state !== "idle"}>{editing ? "Save changes" : "Create offering"}</Button>
       {editing ? <Button onClick={onDone}>Cancel</Button> : null}
