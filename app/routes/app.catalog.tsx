@@ -45,7 +45,7 @@ export async function action({ request }: ActionFunctionArgs) {
     const priceCents = Number(form.get("priceCents") || 0);
 
     let variantId: string | null = null;
-    if (priceCents > 0) {
+    if (priceCents > 0 && form.has("productMode")) {
       const productMode = String(form.get("productMode") ?? "existing");
       if (productMode === "new") {
         const offeringIdentity = id ?? newOfferingIdentity(workspace.id, creationKey);
@@ -184,7 +184,11 @@ function OfferingForm({ editing, sites, professionals, linkedIds, creationKey, c
         {`${professional.firstName} ${professional.lastName}`.trim()}
       </label>)}
     </fieldset>
-    <ProductSetup initialVariantId={editing?.variantId as string ?? ""} priceCents={Number(priceCents) || 0} creationKey={creationKey} currency={currency} />
+    {editing ? (
+      <ProductSetup initialVariantId={editing?.variantId as string ?? ""} priceCents={Number(priceCents) || 0} creationKey={creationKey} currency={currency} />
+    ) : Number(priceCents) > 0 ? (
+      <Text as="p" tone="subdued">Save this offering first, then link a Shopify product here for paid bookings.</Text>
+    ) : null}
     <InlineStack gap="200">
       <Button submit variant="primary" loading={navigation.state !== "idle"}>{editing ? "Save changes" : "Create offering"}</Button>
       {editing ? <Button onClick={onDone}>Cancel</Button> : null}
