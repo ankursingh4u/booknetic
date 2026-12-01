@@ -214,6 +214,10 @@ export default function Catalog() {
   const creationKey = actionData && !actionData.ok ? actionData.creationKey || loaderCreationKey : loaderCreationKey;
   const themeLink = useFetcher<typeof themeLinkLoader>();
   useEffect(() => { if (themeLink.data?.url) window.open(themeLink.data.url, "_top"); }, [themeLink.data]);
+  // Right after creating a new offering, `editing` is still unset (the form resets to "New
+  // offering"), so without this the widget button would only reappear once the admin reopens
+  // the offering via Edit — fall back to the save's own result in that one case.
+  const linkedVariantId = editing ? (editing.variantId as string | undefined) : (actionData?.ok ? actionData.variantId ?? undefined : undefined);
 
   return <Page title="Events/Services">
     <BlockStack gap="400">
@@ -226,8 +230,8 @@ export default function Catalog() {
             <p>A default site is created automatically the first time you open this page.</p>
           </EmptyState> : <OfferingForm key={editing?.id as string ?? "new"} editing={editing} sites={sites} professionals={professionals}
             linkedIds={linkedIds} creationKey={creationKey} currency={currency} onDone={() => setEditingId(null)} />}
-          {editing?.variantId ? <Button loading={themeLink.state !== "idle"} disabled={themeLink.state !== "idle"}
-            onClick={() => themeLink.load("/app/catalog/theme-link?variantId=" + encodeURIComponent(editing.variantId as string))}>
+          {linkedVariantId ? <Button loading={themeLink.state !== "idle"} disabled={themeLink.state !== "idle"}
+            onClick={() => themeLink.load("/app/catalog/theme-link?variantId=" + encodeURIComponent(linkedVariantId))}>
             Add booking widget to theme
           </Button> : null}
         </BlockStack>
