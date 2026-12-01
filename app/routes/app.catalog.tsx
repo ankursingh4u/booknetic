@@ -91,8 +91,8 @@ function centsFromPriceString(price: string): number | null {
   return Number.isSafeInteger(cents) ? cents : null;
 }
 
-function ProductSetup({ initialVariantId, priceCents, creationKey, currency, onVariantPriced }: {
-  initialVariantId: string; priceCents: number; creationKey: string; currency: string; onVariantPriced: (cents: number) => void;
+function ProductSetup({ initialVariantId, creationKey, currency, onVariantPriced }: {
+  initialVariantId: string; creationKey: string; currency: string; onVariantPriced: (cents: number) => void;
 }) {
   const bridge = useAppBridge();
   const [mode, setMode] = useState<"existing" | "new">("existing");
@@ -120,8 +120,6 @@ function ProductSetup({ initialVariantId, priceCents, creationKey, currency, onV
       setPickerError("Shopify's product picker could not open. Retry, or enter a variant ID below.");
     } finally { setChoosing(false); }
   }
-
-  if (priceCents <= 0) return <Text as="p" tone="subdued">Free offering — no Shopify product needed. Set a price above to link one.</Text>;
 
   return <div className="bkn-field">
     <input type="hidden" name="creationKey" value={creationKey} />
@@ -198,7 +196,7 @@ function OfferingForm({ editing, sites, professionals, linkedIds, creationKey, c
         {`${professional.firstName} ${professional.lastName}`.trim()}
       </label>)}
     </fieldset>
-    <ProductSetup initialVariantId={editing?.variantId as string ?? ""} priceCents={Number(priceCents) || 0} creationKey={creationKey} currency={currency}
+    <ProductSetup initialVariantId={editing?.variantId as string ?? ""} creationKey={creationKey} currency={currency}
       onVariantPriced={(cents) => setPriceCents(String(cents))} />
     <InlineStack gap="200">
       <Button submit variant="primary" loading={navigation.state !== "idle"}>{editing ? "Save changes" : "Create offering"}</Button>
