@@ -42,9 +42,5 @@ export default function App() {
     </PolarisProvider>
   </ShopifyProvider>;
 }
-export function ErrorBoundary() {
-  const error = useRouteError();
-  console.error("Booknetic route error boundary:", error instanceof Error ? error.stack ?? error.message : error);
-  return boundary.error(error);
-}
+export function ErrorBoundary() { return boundary.error(useRouteError()); }
 export const headers: HeadersFunction = (args) => boundary.headers(args);

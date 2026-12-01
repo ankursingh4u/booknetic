@@ -26,7 +26,13 @@ export async function loader({ request }: LoaderFunctionArgs) {
     upcomingSlots = await previewAvailability(db, offeringId, now, now.plus({ days: 7 }), now, workspace.timezone ?? "UTC");
   }
 
-  return { professionals, professionalId, rules, offerings, offeringId, upcomingSlots, timezone: workspace.timezone ?? "UTC" };
+  // Luxon DateTime instances don't survive the client data-loading boundary (only plain
+  // JSON-serializable values do) — send ISO strings and let the component re-parse them.
+  return {
+    professionals, professionalId, rules, offerings, offeringId,
+    upcomingSlots: upcomingSlots.map((slot) => ({ ...slot, startAt: slot.startAt.toISO()!, endAt: slot.endAt.toISO()! })),
+    timezone: workspace.timezone ?? "UTC",
+  };
 }
 
 export async function action({ request }: ActionFunctionArgs) {
@@ -106,8 +112,8 @@ export default function Schedules() {
             <p>Add weekly hours above, or check back once an offering has hours.</p>
           </EmptyState> : <BlockStack gap="100">
             {upcomingSlots.slice(0, 30).map((slot) => (
-              <Text as="p" key={slot.startAt.toISO()}>
-                {slot.startAt.setZone(timezone).toFormat("ccc LLL d, HH:mm")} ({slot.remaining} open)
+              <Text as="p" key={slot.startAt}>
+                {DateTime.fromISO(slot.startAt).setZone(timezone).toFormat("ccc LLL d, HH:mm")} ({slot.remaining} open)
               </Text>
             ))}
           </BlockStack>}

@@ -26,7 +26,13 @@ export async function loader({ request }: LoaderFunctionArgs) {
   });
   await logAccess(db, workspace.id, String(session.onlineAccessInfo?.associated_user.id ?? "merchant"), "view_bookings", upcoming.length);
 
-  return { offerings, offeringId, slots: slots.slice(0, 20), upcoming, timezone: workspace.timezone ?? "UTC" };
+  // Luxon DateTime instances don't survive the client data-loading boundary (only plain
+  // JSON-serializable values do) — send ISO strings and let the component re-parse them.
+  return {
+    offerings, offeringId,
+    slots: slots.slice(0, 20).map((slot) => ({ ...slot, startAt: slot.startAt.toISO()!, endAt: slot.endAt.toISO()! })),
+    upcoming, timezone: workspace.timezone ?? "UTC",
+  };
 }
 
 export async function action({ request }: ActionFunctionArgs) {
@@ -79,8 +85,8 @@ export default function Bookings() {
               <div className="bkn-field"><label htmlFor="slot">Slot</label>
                 <select id="slot" name="slot" required>
                   {slots.map((slot) => (
-                    <option key={slot.startAt.toISO()} value={`${slot.startAt.toISO()}|${slot.professionalId ?? ""}`}>
-                      {slot.startAt.setZone(timezone).toFormat("ccc LLL d, HH:mm")} ({slot.remaining} open)
+                    <option key={slot.startAt} value={`${slot.startAt}|${slot.professionalId ?? ""}`}>
+                      {DateTime.fromISO(slot.startAt).setZone(timezone).toFormat("ccc LLL d, HH:mm")} ({slot.remaining} open)
                     </option>
                   ))}
                 </select></div>
