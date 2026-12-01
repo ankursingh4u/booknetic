@@ -25,11 +25,42 @@ function failure(error: unknown) {
   return json({ error: "Could not complete the request. Please try again." }, 500);
 }
 
+/** Matches offerings to a storefront product by variant so the booking block can auto-detect
+ * which offering it's selling without the merchant typing an offering ID into block settings —
+ * the same numeric-id comparison the widget itself uses, since Liquid only exposes bare numeric
+ * variant ids while Offering.variantId is stored as a full Shopify GID. */
+function variantSuffix(gid: string) {
+  return gid.split("/").pop() ?? gid;
+}
+
+async function catalogForVariants(db: ReturnType<typeof getWorkspaceDatabase>, variantIds: string[]) {
+  const offerings = await db.offering.findMany({
+    where: { active: true },
+    select: { id: true, title: true, durationMin: true, capacity: true, priceCents: true, variantId: true },
+  });
+  return variantIds.length
+    ? offerings.filter((offering) => offering.variantId && variantIds.includes(variantSuffix(offering.variantId)))
+    : offerings.filter((offering) => !offering.variantId);
+}
+
 export async function loader({ request, params }: LoaderFunctionArgs) {
   try {
     const { workspace, db } = await context(request);
-    if (params.endpoint !== "slots") return json({ error: "Not found." }, 404);
     const url = new URL(request.url);
+
+    if (params.endpoint === "catalog") {
+      const variantIds = (url.searchParams.get("variantIds") ?? "").split(",").map((value) => value.trim()).filter(Boolean);
+      const matching = await catalogForVariants(db, variantIds);
+      return json({
+        currency: workspace.currency,
+        services: matching.map((offering) => ({
+          id: offering.id, title: offering.title, durationMin: offering.durationMin,
+          capacity: offering.capacity, priceCents: offering.priceCents, variantId: offering.variantId,
+        })),
+      });
+    }
+
+    if (params.endpoint !== "slots") return json({ error: "Not found." }, 404);
     const offeringId = z.string().min(1).max(100).parse(url.searchParams.get("offeringId"));
     const days = z.coerce.number().int().min(1).max(60).parse(url.searchParams.get("days") ?? 14);
     const offering = await db.offering.findFirst({ where: { id: offeringId }, select: { siteId: true, priceCents: true } });

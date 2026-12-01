@@ -4,6 +4,7 @@
   data-block-id="{{ block.id }}"
   data-offering-id="{{ block.settings.offering_id | escape }}"
   data-variant-id="{{ product.selected_or_first_available_variant.id }}"
+  data-product-variants="{% if product %}{% for variant in product.variants %}{{ variant.id }}{% unless forloop.last %},{% endunless %}{% endfor %}{% endif %}"
   data-mode="{{ block.settings.mode }}"
   data-variant="{{ block.settings.variant }}"
   data-accent="{{ block.settings.accent }}"
@@ -20,7 +21,7 @@
   "javascript": "booknetic.js",
   "stylesheet": "booknetic.css",
   "settings": [
-    { "type": "text", "id": "offering_id", "label": "Offering ID", "info": "Find this in Booknetic admin under Catalog." },
+    { "type": "text", "id": "offering_id", "label": "Offering ID (optional)", "info": "Leave blank to auto-detect from the Shopify product linked to this offering in Events/Services. Only needed to override that, or when this block isn't on a product page." },
     { "type": "select", "id": "mode", "label": "Display", "default": "popup", "options": [
       { "value": "popup", "label": "Popup" },
       { "value": "inline", "label": "Inline" }

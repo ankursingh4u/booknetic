@@ -10,6 +10,7 @@
     cta_book: "Book",
     held: "Held for 15 minutes — complete checkout to confirm.",
     need_product: "This offering isn't linked to a product yet — contact the store to complete your booking.",
+    not_linked: "No booking is available for this product option.",
   };
 
   function proxyUrl(path) {
@@ -33,14 +34,31 @@
     }
   }
 
+  // Which of the product's variant ids is currently selected — checked in the same order a
+  // shopper's intent is clearest: the native form's own hidden input, then the URL (deep links
+  // and back/forward navigation), then whatever the block was rendered with server-side.
+  function currentVariant(root, productVariants) {
+    var form = root.closest(".shopify-section") ? root.closest(".shopify-section").querySelector('form[action*="/cart/add"]') : null;
+    if (!form) form = document.querySelector('form[action*="/cart/add"]');
+    var formVariant = form ? (form.querySelector('[name="id"]') || {}).value : null;
+    var urlVariant = new URL(window.location.href).searchParams.get("variant");
+    var candidates = [formVariant, urlVariant, root.getAttribute("data-variant-id")];
+    for (var i = 0; i < candidates.length; i++) {
+      var value = String(candidates[i] || "");
+      if (value && productVariants.indexOf(value) !== -1) return value;
+    }
+    return "";
+  }
+
   function initRoot(root) {
-    var offeringId = root.getAttribute("data-offering-id");
-    var variantId = root.getAttribute("data-variant-id");
+    if (root.dataset.bknInitialized) return;
+    root.dataset.bknInitialized = "true";
+    var explicitOfferingId = root.getAttribute("data-offering-id");
+    var productVariants = (root.getAttribute("data-product-variants") || root.getAttribute("data-variant-id") || "").split(",").filter(Boolean);
     var mode = root.getAttribute("data-mode") || "popup";
     var accent = root.getAttribute("data-accent");
     var buttonLabel = root.getAttribute("data-button-label") || "Book now";
     if (accent) root.style.setProperty("--bkn-accent", accent);
-    if (!offeringId) return;
 
     var panel = document.createElement("div");
     panel.className = "bkn-panel";
@@ -48,15 +66,9 @@
 
     var trigger = null;
     var overlay = null;
-    if (mode === "popup") {
-      trigger = document.createElement("button");
-      trigger.type = "button";
-      trigger.className = "bkn-trigger";
-      trigger.textContent = buttonLabel;
-      root.textContent = "";
-      root.appendChild(trigger);
-      trigger.addEventListener("click", function () {
-        if (overlay) { overlay.remove(); overlay = null; return; }
+    function showPanel() {
+      if (mode === "popup") {
+        if (overlay) return;
         overlay = document.createElement("div");
         overlay.className = "bkn-overlay";
         var close = document.createElement("button");
@@ -68,16 +80,78 @@
         overlay.appendChild(panel);
         panel.insertBefore(close, panel.firstChild);
         root.appendChild(overlay);
+      }
+    }
+    if (mode === "popup") {
+      trigger = document.createElement("button");
+      trigger.type = "button";
+      trigger.className = "bkn-trigger";
+      trigger.textContent = buttonLabel;
+      trigger.addEventListener("click", function () {
+        if (overlay) { overlay.remove(); overlay = null; return; }
+        showPanel();
       });
-    } else {
-      root.textContent = "";
-      root.appendChild(panel);
     }
 
-    fetch(proxyUrl("slots?offeringId=" + encodeURIComponent(offeringId) + "&days=14"))
-      .then(function (res) { if (!res.ok) throw new Error("slots"); return res.json(); })
-      .then(function (data) { renderSlots(panel, data, offeringId, variantId); })
-      .catch(function () { panel.innerHTML = '<p class="bkn-status" role="alert">' + STRINGS.error + "</p>"; });
+    function render(hidden) {
+      root.textContent = "";
+      if (hidden) { root.hidden = true; return; }
+      root.hidden = false;
+      if (mode === "popup") root.appendChild(trigger);
+      else root.appendChild(panel);
+    }
+
+    function loadOffering(offeringId, variantId) {
+      render(false);
+      panel.innerHTML = '<p class="bkn-status" role="status">' + STRINGS.loading + "</p>";
+      fetch(proxyUrl("slots?offeringId=" + encodeURIComponent(offeringId) + "&days=14"))
+        .then(function (res) { if (!res.ok) throw new Error("slots"); return res.json(); })
+        .then(function (data) { renderSlots(panel, data, offeringId, variantId); })
+        .catch(function () { panel.innerHTML = '<p class="bkn-status" role="alert">' + STRINGS.error + "</p>"; });
+    }
+
+    var catalogCache = null;
+    var lastResolvedVariant = null;
+
+    function resolveAndLoad() {
+      if (explicitOfferingId) { loadOffering(explicitOfferingId, root.getAttribute("data-variant-id") || productVariants[0]); return; }
+      if (!productVariants.length) { render(true); return; }
+      var variant = currentVariant(root, productVariants);
+      if (variant === lastResolvedVariant && catalogCache) return;
+      lastResolvedVariant = variant;
+      var ready = catalogCache ? Promise.resolve(catalogCache) : fetch(proxyUrl("catalog?variantIds=" + productVariants.join(",")))
+        .then(function (res) { if (!res.ok) throw new Error("catalog"); return res.json(); })
+        .then(function (data) { catalogCache = data; return data; });
+      ready.then(function (data) {
+        var match = (data.services || []).find(function (service) {
+          return service.variantId && String(service.variantId).split("/").pop() === variant;
+        });
+        if (!match) { render(true); return; }
+        loadOffering(match.id, variant);
+      }).catch(function () {
+        panel.innerHTML = '<p class="bkn-status" role="alert">' + STRINGS.error + "</p>";
+        render(false);
+      });
+    }
+
+    resolveAndLoad();
+
+    if (!explicitOfferingId && productVariants.length > 1) {
+      // Themes signal a variant change in different ways — cover native selects/radios and the
+      // common custom-element events, falling back to light polling for themes that update a
+      // hidden input without dispatching anything at all.
+      document.addEventListener("change", function (event) {
+        if (event.target && event.target.closest && event.target.closest('form[action*="/cart/add"], variant-selects, variant-radios, [data-variant-picker]')) resolveAndLoad();
+      });
+      ["variant:change", "variant-change", "variantChanged", "product:variant-change"].forEach(function (name) {
+        document.addEventListener(name, resolveAndLoad);
+      });
+      window.addEventListener("popstate", resolveAndLoad);
+      var monitor = setInterval(function () {
+        if (!root.isConnected) { clearInterval(monitor); return; }
+        resolveAndLoad();
+      }, 1000);
+    }
   }
 
   function renderSlots(panel, data, offeringId, variantId) {
@@ -138,4 +212,5 @@
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
+  document.addEventListener("shopify:section:load", init);
 })();
