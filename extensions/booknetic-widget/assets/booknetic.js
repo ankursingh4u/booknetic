@@ -130,7 +130,31 @@
       });
       nativeHidden = [];
       if (ourControl.parentNode) ourControl.parentNode.removeChild(ourControl);
+      resetControlStyle(ourControl);
       nativeForm = null;
+    }
+
+    // Matches the trigger's size/shape to whatever button it's replacing, so it reads as part of
+    // the theme's own buy box instead of a visibly different widget — themes vary this a lot
+    // (full-width blocks, pill shapes, uppercase labels, etc.), so copying computed values beats
+    // hardcoding one look. The accent color/background stays ours; only layout/typography match.
+    function matchNativeStyle(target, source) {
+      var computed = window.getComputedStyle(source);
+      target.style.display = "block";
+      target.style.width = "100%";
+      target.style.boxSizing = "border-box";
+      target.style.minHeight = computed.minHeight !== "0px" ? computed.minHeight : computed.height;
+      target.style.fontSize = computed.fontSize;
+      target.style.fontWeight = computed.fontWeight;
+      target.style.letterSpacing = computed.letterSpacing;
+      target.style.textTransform = computed.textTransform;
+      target.style.borderRadius = computed.borderRadius;
+      target.style.padding = computed.paddingTop + " " + computed.paddingRight;
+    }
+
+    function resetControlStyle(target) {
+      ["display", "width", "boxSizing", "minHeight", "fontSize", "fontWeight", "letterSpacing", "textTransform", "borderRadius", "padding"]
+        .forEach(function (property) { target.style.removeProperty(property.replace(/[A-Z]/g, function (c) { return "-" + c.toLowerCase(); })); });
     }
 
     function takeoverNative(form) {
@@ -145,6 +169,7 @@
         button.hidden = true;
         button.style.setProperty("display", "none", "important");
       });
+      if (anchor && mode === "popup") matchNativeStyle(ourControl, anchor);
       if (anchor) anchor.before(ourControl); else form.appendChild(ourControl);
     }
 
