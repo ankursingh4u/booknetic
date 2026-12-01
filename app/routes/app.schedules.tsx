@@ -53,7 +53,7 @@ export default function Schedules() {
   const navigation = useNavigation();
   const professional = professionals.find((p) => p.id === professionalId);
 
-  return <Page title="Schedules">
+  return <Page title="Availabilities">
     <BlockStack gap="400">
       <Card>
         <BlockStack gap="300">

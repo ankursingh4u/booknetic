@@ -31,12 +31,12 @@ export default function App() {
       <NavMenu>
         <Link to="/app" rel="home">Home</Link>
         <Link to="/app/bookings">Bookings</Link>
-        <Link to="/app/catalog">Catalog</Link>
-        <Link to="/app/schedules">Schedules</Link>
-        <Link to="/app/team">Team</Link>
+        <Link to="/app/catalog">Events/Services</Link>
+        <Link to="/app/schedules">Availabilities</Link>
         <Link to="/app/calendar">Calendar</Link>
+        <Link to="/app/team">Team</Link>
         <Link to="/app/insights">Insights</Link>
-        <Link to="/app/billing">Plan and billing</Link>
+        <Link to="/app/billing">Account and plan</Link>
       </NavMenu>
       <Outlet />
     </PolarisProvider>

@@ -61,7 +61,7 @@ export default function Catalog() {
   const editing = offerings.find((o) => o.id === editingId) as Record<string, unknown> | undefined;
   const linkedIds = editing ? linkedByOffering[editing.id as string] ?? [] : [];
 
-  return <Page title="Offerings">
+  return <Page title="Events/Services">
     <BlockStack gap="400">
       {actionData && !actionData.ok ? <Card><Text as="p" tone="critical">{actionData.error}</Text></Card> : null}
 

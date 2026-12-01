@@ -28,7 +28,7 @@ export default function Billing() {
     if (enforced && !active && pricingUrl) window.top!.location.href = pricingUrl;
   }, [enforced, active, pricingUrl]);
 
-  return <Page title="Plan and billing">
+  return <Page title="Account and plan">
     <Card>
       <BlockStack gap="400">
         <Text as="h2" variant="headingMd">Current plan</Text>
