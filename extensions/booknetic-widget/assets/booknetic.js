@@ -34,16 +34,26 @@
     }
   }
 
-  function productForm(root) {
-    var section = root.closest(".shopify-section") || document;
-    return section.querySelector('form[action*="/cart/add"]') || document.querySelector('form[action*="/cart/add"]');
+  // A section can carry more than one form[action*="/cart/add"] — Dawn-family themes add a
+  // separate (often hidden) Shop Pay Installments form alongside the real add-to-cart form — so
+  // the right one is whichever actually carries this product's own variant id, not just the first.
+  function productForm(root, productVariants) {
+    var inSection = (root.closest(".shopify-section") || document).querySelectorAll('form[action*="/cart/add"]');
+    var inDoc = document.querySelectorAll('form[action*="/cart/add"]');
+    var matches = function (form) {
+      var value = String((form.querySelector('[name="id"]') || {}).value || "");
+      return value && productVariants.indexOf(value) !== -1;
+    };
+    for (var i = 0; i < inSection.length; i++) if (matches(inSection[i])) return inSection[i];
+    for (var j = 0; j < inDoc.length; j++) if (matches(inDoc[j])) return inDoc[j];
+    return inSection[0] || inDoc[0] || null;
   }
 
   // Which of the product's variant ids is currently selected — checked in the same order a
   // shopper's intent is clearest: the native form's own hidden input, then the URL (deep links
   // and back/forward navigation), then whatever the block was rendered with server-side.
   function currentVariant(root, productVariants) {
-    var form = productForm(root);
+    var form = productForm(root, productVariants);
     var formVariant = form ? (form.querySelector('[name="id"]') || {}).value : null;
     var urlVariant = new URL(window.location.href).searchParams.get("variant");
     var candidates = [formVariant, urlVariant, root.getAttribute("data-variant-id")];
@@ -139,7 +149,7 @@
       // root itself carries no visible box (see booknetic.css) when empty, so it's safe to leave
       // visible even in takeover mode — the overlay/panel it hosts on open still needs to render.
       root.hidden = false;
-      var form = takeover ? productForm(root) : null;
+      var form = takeover ? productForm(root, productVariants) : null;
       if (form) { takeoverNative(form); return; }
       restoreNative();
       root.appendChild(ourControl);
