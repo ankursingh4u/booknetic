@@ -33,7 +33,6 @@ export default function App() {
         <Link to="/app/bookings">Bookings</Link>
         <Link to="/app/catalog">Events/Services</Link>
         <Link to="/app/schedules">Availabilities</Link>
-        <Link to="/app/calendar">Calendar</Link>
         <Link to="/app/team">Team</Link>
         <Link to="/app/insights">Insights</Link>
         <Link to="/app/billing">Account and plan</Link>

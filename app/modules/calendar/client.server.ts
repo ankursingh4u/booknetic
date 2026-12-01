@@ -6,19 +6,6 @@ export interface GoogleTokens {
 
 type FetchImpl = typeof fetch;
 
-export async function exchangeCodeForTokens(
-  code: string, redirectUri: string, clientId: string, clientSecret: string, now = new Date(), fetchImpl: FetchImpl = fetch,
-): Promise<GoogleTokens> {
-  const res = await fetchImpl("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ code, client_id: clientId, client_secret: clientSecret, redirect_uri: redirectUri, grant_type: "authorization_code" }),
-  });
-  if (!res.ok) throw new Error("Google token exchange failed: " + res.status);
-  const body = (await res.json()) as { access_token: string; refresh_token?: string; expires_in: number };
-  return { accessToken: body.access_token, refreshToken: body.refresh_token, expiresAt: new Date(now.getTime() + body.expires_in * 1000) };
-}
-
 export async function refreshAccessToken(
   refreshToken: string, clientId: string, clientSecret: string, now = new Date(), fetchImpl: FetchImpl = fetch,
 ): Promise<GoogleTokens> {

@@ -5,19 +5,23 @@ import { Page, Card, BlockStack, InlineStack, Text, Button, Badge } from "@shopi
 import { requireWorkspace } from "../core/auth/admin.server";
 import { createInviteToken } from "../modules/roster/invite.server";
 import { setTimeOffStatus } from "../modules/roster/time-off.server";
+import { createProfessional } from "../modules/roster/professionals.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   const { workspace, db } = await requireWorkspace(request);
-  const [professionals, seats, pendingTimeOff] = await Promise.all([
+  const [professionals, seats, pendingTimeOff, sites] = await Promise.all([
     db.professional.findMany({ where: { active: true }, orderBy: { firstName: "asc" } }),
     db.rosterSeat.findMany(),
     db.leaveRequest.findMany({ where: { status: "PENDING" } }),
+    db.site.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
   const seatByProfessional = new Map(seats.map((seat) => [seat.professionalId, seat]));
   return {
     workspaceDomain: workspace.domain,
+    workspaceTimezone: workspace.timezone,
     professionals: professionals.map((p) => ({ ...p, seat: seatByProfessional.get(p.id) ?? null })),
     pendingTimeOff,
+    sites,
   };
 }
 
@@ -25,6 +29,21 @@ export async function action({ request }: ActionFunctionArgs) {
   const { workspace, db } = await requireWorkspace(request);
   const form = await request.formData();
   const intent = String(form.get("intent"));
+  if (intent === "create") {
+    try {
+      await createProfessional(db, workspace.id, {
+        firstName: String(form.get("firstName") ?? ""),
+        lastName: String(form.get("lastName") ?? ""),
+        email: String(form.get("email") ?? ""),
+        phone: String(form.get("phone") ?? "") || undefined,
+        timezone: String(form.get("timezone") ?? workspace.timezone),
+        siteIds: form.getAll("siteIds").map(String),
+      });
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Could not add that team member." };
+    }
+  }
   if (intent === "invite") {
     const professionalId = String(form.get("professionalId"));
     const email = String(form.get("email"));
@@ -39,15 +58,42 @@ export async function action({ request }: ActionFunctionArgs) {
 }
 
 export default function Team() {
-  const { professionals, pendingTimeOff } = useLoaderData<typeof loader>();
+  const { professionals, pendingTimeOff, sites, workspaceTimezone } = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
   const navigation = useNavigation();
 
   return <Page title="Team">
     <BlockStack gap="400">
+      {actionData && !actionData.ok && actionData.error ? <Card><Text as="p" tone="critical">{actionData.error}</Text></Card> : null}
       {actionData?.ok && actionData.inviteUrl ? <Card>
         <Text as="p">Invite link (share with the professional): <code>{actionData.inviteUrl}</code></Text>
       </Card> : null}
+
+      <Card>
+        <BlockStack gap="300">
+          <Text as="h2" variant="headingMd">Add a team member</Text>
+          <Form method="post" className="bkn-form" key={professionals.length}>
+            <input type="hidden" name="intent" value="create" />
+            <div className="bkn-form-grid">
+              <div className="bkn-field"><label htmlFor="firstName">First name</label>
+                <input id="firstName" name="firstName" required /></div>
+              <div className="bkn-field"><label htmlFor="lastName">Last name</label>
+                <input id="lastName" name="lastName" /></div>
+              <div className="bkn-field"><label htmlFor="email">Email</label>
+                <input id="email" name="email" type="email" required /></div>
+              <div className="bkn-field"><label htmlFor="phone">Phone (optional)</label>
+                <input id="phone" name="phone" type="tel" /></div>
+              <div className="bkn-field"><label htmlFor="timezone">Timezone</label>
+                <input id="timezone" name="timezone" defaultValue={workspaceTimezone} required /></div>
+              <div className="bkn-field"><label htmlFor="siteIds">Site</label>
+                <select id="siteIds" name="siteIds" defaultValue={sites[0]?.id} required>
+                  {sites.map((site) => <option key={site.id} value={site.id}>{site.name}</option>)}
+                </select></div>
+            </div>
+            <InlineStack><Button submit variant="primary" loading={navigation.state !== "idle"}>Add team member</Button></InlineStack>
+          </Form>
+        </BlockStack>
+      </Card>
 
       <Card>
         <BlockStack gap="300">
