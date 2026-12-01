@@ -147,9 +147,20 @@ function OfferingForm({ editing, sites, professionals, linkedIds, creationKey, c
 }) {
   const navigation = useNavigation();
   const [priceCents, setPriceCents] = useState(String(editing?.priceCents ?? 0));
+  const [offeringKind, setOfferingKind] = useState<"paid" | "free" | null>(
+    editing ? (Number(editing.priceCents ?? 0) > 0 ? "paid" : "free") : null,
+  );
+  const showPriceField = Boolean(editing) || offeringKind === "paid";
 
   return <Form method="post" className="bkn-form" onSubmit={onDone}>
     <input type="hidden" name="id" value={editing?.id as string ?? ""} />
+    {!editing && <fieldset className="bkn-options">
+      <legend>What kind of offering is this?</legend>
+      <RadioButton name="offeringKindChoice" label="Paid service" checked={offeringKind === "paid"} onChange={() => setOfferingKind("paid")} />
+      <RadioButton name="offeringKindChoice" label="Free booking" checked={offeringKind === "free"}
+        onChange={() => { setOfferingKind("free"); setPriceCents("0"); }} />
+      {offeringKind === null && <span>Choose one to continue.</span>}
+    </fieldset>}
     <div className="bkn-field"><label htmlFor="title">Title</label>
       <input id="title" name="title" defaultValue={editing?.title as string} required /></div>
     <div className="bkn-field"><label htmlFor="slug">URL name (slug)</label>
@@ -162,8 +173,10 @@ function OfferingForm({ editing, sites, professionals, linkedIds, creationKey, c
         <input id="durationMin" name="durationMin" type="number" min={1} defaultValue={String(editing?.durationMin ?? 30)} required /></div>
       <div className="bkn-field"><label htmlFor="capacity">Capacity</label>
         <input id="capacity" name="capacity" type="number" min={1} defaultValue={String(editing?.capacity ?? 1)} /></div>
-      <div className="bkn-field"><label htmlFor="priceCents">Price (cents)</label>
-        <input id="priceCents" name="priceCents" type="number" min={0} value={priceCents} onChange={(event) => setPriceCents(event.target.value)} /></div>
+      {showPriceField ? (
+        <div className="bkn-field"><label htmlFor="priceCents">Price (cents)</label>
+          <input id="priceCents" name="priceCents" type="number" min={0} value={priceCents} onChange={(event) => setPriceCents(event.target.value)} /></div>
+      ) : <input type="hidden" name="priceCents" value="0" />}
       <div className="bkn-field"><label htmlFor="bufferBefore">Buffer before (minutes)</label>
         <input id="bufferBefore" name="bufferBefore" type="number" min={0} defaultValue={String(editing?.bufferBefore ?? 0)} /></div>
       <div className="bkn-field"><label htmlFor="bufferAfter">Buffer after (minutes)</label>
@@ -190,7 +203,9 @@ function OfferingForm({ editing, sites, professionals, linkedIds, creationKey, c
       <Text as="p" tone="subdued">Save this offering first, then link a Shopify product here for paid bookings.</Text>
     ) : null}
     <InlineStack gap="200">
-      <Button submit variant="primary" loading={navigation.state !== "idle"}>{editing ? "Save changes" : "Create offering"}</Button>
+      <Button submit variant="primary" loading={navigation.state !== "idle"} disabled={!editing && offeringKind === null}>
+        {editing ? "Save changes" : "Create offering"}
+      </Button>
       {editing ? <Button onClick={onDone}>Cancel</Button> : null}
     </InlineStack>
   </Form>;
