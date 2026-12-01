@@ -82,8 +82,17 @@ export async function action({ request }: ActionFunctionArgs) {
   }
 }
 
-function ProductSetup({ initialVariantId, priceCents, creationKey, currency }: {
-  initialVariantId: string; priceCents: number; creationKey: string; currency: string;
+// Converts a Shopify price string ("699.95") to integer cents, matching how variant.server.ts
+// reads a variant's price — so the price we auto-fill always agrees with what save-time
+// verification expects, instead of asking the admin to type a matching number themselves.
+function centsFromPriceString(price: string): number | null {
+  const [whole, fraction = ""] = String(price).split(".");
+  const cents = Number(whole) * 100 + Number(fraction.padEnd(2, "0").slice(0, 2));
+  return Number.isSafeInteger(cents) ? cents : null;
+}
+
+function ProductSetup({ initialVariantId, priceCents, creationKey, currency, onVariantPriced }: {
+  initialVariantId: string; priceCents: number; creationKey: string; currency: string; onVariantPriced: (cents: number) => void;
 }) {
   const bridge = useAppBridge();
   const [mode, setMode] = useState<"existing" | "new">("existing");
@@ -102,7 +111,11 @@ function ProductSetup({ initialVariantId, priceCents, creationKey, currency }: {
         selectionIds: variantId.startsWith("gid://") ? [{ id: variantId }] : undefined,
       });
       const selected = selection?.[0];
-      if (selected) { setVariantId(selected.id); setLabel(selected.displayName || selected.product.title || selected.title); setMode("existing"); }
+      if (selected) {
+        setVariantId(selected.id); setLabel(selected.displayName || selected.product.title || selected.title); setMode("existing");
+        const cents = centsFromPriceString(selected.price);
+        if (cents !== null) onVariantPriced(cents);
+      }
     } catch {
       setPickerError("Shopify's product picker could not open. Retry, or enter a variant ID below.");
     } finally { setChoosing(false); }
@@ -126,7 +139,7 @@ function ProductSetup({ initialVariantId, priceCents, creationKey, currency }: {
         <p>{label || (variantId ? "A Shopify product variant is linked." : "Choose the product variant customers will purchase.")}</p>
         <Button onClick={chooseVariant} loading={choosing} disabled={choosing}>{choosing ? "Opening Shopify…" : variantId ? "Change Shopify product" : "Choose Shopify product"}</Button>
         {pickerError && <p className="bkn-error" role="alert">{pickerError}</p>}
-        <small>Booknetic verifies the active variant and price (in {currency}) when you save.</small>
+        <small>Price (in {currency}) is filled in from the product you choose.</small>
         <details><summary>Enter a variant ID manually</summary>
           <TextField label="Shopify product variant ID" id="manualVariantId" value={variantId}
             onChange={(value) => { setVariantId(value); setLabel(""); }} placeholder="gid://shopify/ProductVariant/..." autoComplete="off" />
@@ -198,7 +211,8 @@ function OfferingForm({ editing, sites, professionals, linkedIds, creationKey, c
       </label>)}
     </fieldset>
     {editing ? (
-      <ProductSetup initialVariantId={editing?.variantId as string ?? ""} priceCents={Number(priceCents) || 0} creationKey={creationKey} currency={currency} />
+      <ProductSetup initialVariantId={editing?.variantId as string ?? ""} priceCents={Number(priceCents) || 0} creationKey={creationKey} currency={currency}
+        onVariantPriced={(cents) => setPriceCents(String(cents))} />
     ) : Number(priceCents) > 0 ? (
       <Text as="p" tone="subdued">Save this offering first, then link a Shopify product here for paid bookings.</Text>
     ) : null}
