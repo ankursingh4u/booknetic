@@ -34,19 +34,27 @@
     }
   }
 
+  var BUY_BUTTON_SELECTOR = 'button[type="submit"], input[type="submit"], [name="add"], .shopify-payment-button, [data-shopify="payment-button"]';
+
+  function toArray(nodeList) {
+    return Array.prototype.slice.call(nodeList);
+  }
+
   // A section can carry more than one form[action*="/cart/add"] — Dawn-family themes add a
-  // separate (often hidden) Shop Pay Installments form alongside the real add-to-cart form — so
-  // the right one is whichever actually carries this product's own variant id, not just the first.
+  // separate Shop Pay Installments form alongside the real add-to-cart form, and BOTH keep their
+  // own variant-id input in sync with the selected variant, so id alone can't tell them apart.
+  // The real one is whichever actually contains Buy/Add-to-cart controls to take over.
   function productForm(root, productVariants) {
-    var inSection = (root.closest(".shopify-section") || document).querySelectorAll('form[action*="/cart/add"]');
-    var inDoc = document.querySelectorAll('form[action*="/cart/add"]');
-    var matches = function (form) {
+    var section = root.closest(".shopify-section");
+    var inSection = toArray(section ? section.querySelectorAll('form[action*="/cart/add"]') : []);
+    var inDoc = toArray(document.querySelectorAll('form[action*="/cart/add"]'));
+    var candidates = inSection.concat(inDoc.filter(function (form) { return inSection.indexOf(form) === -1; }));
+    var matching = candidates.filter(function (form) {
       var value = String((form.querySelector('[name="id"]') || {}).value || "");
       return value && productVariants.indexOf(value) !== -1;
-    };
-    for (var i = 0; i < inSection.length; i++) if (matches(inSection[i])) return inSection[i];
-    for (var j = 0; j < inDoc.length; j++) if (matches(inDoc[j])) return inDoc[j];
-    return inSection[0] || inDoc[0] || null;
+    });
+    var withButtons = matching.filter(function (form) { return form.querySelector(BUY_BUTTON_SELECTOR); });
+    return withButtons[0] || matching[0] || candidates[0] || null;
   }
 
   // Which of the product's variant ids is currently selected — checked in the same order a
@@ -129,7 +137,7 @@
       if (nativeForm === form) return;
       restoreNative();
       nativeForm = form;
-      var buttons = form.querySelectorAll('button[type="submit"], input[type="submit"], [name="add"], .shopify-payment-button, [data-shopify="payment-button"]');
+      var buttons = form.querySelectorAll(BUY_BUTTON_SELECTOR);
       var anchor = null;
       buttons.forEach(function (button) {
         nativeHidden.push({ button: button, wasHidden: button.hidden, display: button.style.getPropertyValue("display"), priority: button.style.getPropertyPriority("display") });
