@@ -16,6 +16,7 @@ export default [
   { path: "app", file: "routes/app.tsx", children: [
     { index: true, file: "routes/app._index.tsx" },
     { path: "catalog", file: "routes/app.catalog.tsx" },
+    { path: "catalog/theme-link", file: "routes/app.catalog.theme-link.ts" },
     { path: "schedules", file: "routes/app.schedules.tsx" },
     { path: "bookings", file: "routes/app.bookings.tsx" },
     { path: "bookings.csv", file: "routes/app.bookings-export.ts" },

@@ -1,10 +1,14 @@
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
-import { Form, useActionData, useLoaderData, useNavigation } from "react-router";
-import { Page, Card, BlockStack, InlineStack, Text, Button, Badge, EmptyState } from "@shopify/polaris";
-import { useState } from "react";
+import { Form, useActionData, useFetcher, useLoaderData, useNavigation } from "react-router";
+import { Page, Card, BlockStack, InlineStack, Text, Button, Badge, EmptyState, RadioButton, TextField } from "@shopify/polaris";
+import { useAppBridge } from "@shopify/app-bridge-react";
+import { useEffect, useState } from "react";
+import type { loader as themeLinkLoader } from "./app.catalog.theme-link";
 import { requireWorkspace } from "../core/auth/admin.server";
 import { ensureDefaultSiteAndProfessional } from "../modules/catalog/bootstrap.server";
 import { CatalogError, createOffering, listOfferings, setOfferingActive, updateOffering } from "../modules/catalog/offerings.server";
+import { createBookingProduct, newOfferingIdentity } from "../modules/catalog/product-setup.server";
+import { verifyBookingVariant } from "../modules/catalog/variant.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   const { workspace, db } = await requireWorkspace(request);
@@ -17,49 +21,132 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const links = await db.offeringProfessional.findMany({ select: { offeringId: true, professionalId: true } });
   const linkedByOffering = new Map<string, string[]>();
   for (const link of links) linkedByOffering.set(link.offeringId, [...(linkedByOffering.get(link.offeringId) ?? []), link.professionalId]);
-  return { offerings, sites, professionals, linkedByOffering: Object.fromEntries(linkedByOffering) };
+  return {
+    offerings, sites, professionals, linkedByOffering: Object.fromEntries(linkedByOffering),
+    currency: workspace.currency, creationKey: crypto.randomUUID(),
+  };
 }
 
 export async function action({ request }: ActionFunctionArgs) {
-  const { db, workspace } = await requireWorkspace(request);
+  const { db, workspace, admin } = await requireWorkspace(request);
   const form = await request.formData();
   const intent = String(form.get("intent") ?? "save");
   const id = form.get("id") ? String(form.get("id")) : undefined;
+  const creationKey = String(form.get("creationKey") ?? "");
   try {
     if (intent === "archive" || intent === "restore") {
       if (!id) throw new CatalogError("Choose an offering first.");
       await setOfferingActive(db, id, intent === "restore");
       return { ok: true };
     }
+
+    const title = String(form.get("title") ?? "");
+    const description = String(form.get("description") ?? "");
+    const priceCents = Number(form.get("priceCents") || 0);
+
+    let variantId: string | null = null;
+    if (priceCents > 0) {
+      const productMode = String(form.get("productMode") ?? "existing");
+      if (productMode === "new") {
+        const offeringIdentity = id ?? newOfferingIdentity(workspace.id, creationKey);
+        const created = await createBookingProduct(admin, { shopId: workspace.id, serviceId: offeringIdentity, title, description, priceCents });
+        variantId = created.variantId;
+      } else {
+        const suppliedVariantId = String(form.get("variantId") ?? "");
+        if (!suppliedVariantId) throw new CatalogError("Choose a Shopify product for this paid offering, or set the price to 0 for a free booking.");
+        await verifyBookingVariant(admin, suppliedVariantId, priceCents);
+        variantId = suppliedVariantId;
+      }
+    }
+
     const input = {
       siteId: String(form.get("siteId") ?? ""),
-      title: String(form.get("title") ?? ""),
+      title,
       slug: String(form.get("slug") ?? ""),
-      description: String(form.get("description") ?? ""),
+      description,
       durationMin: Number(form.get("durationMin")),
       bufferBefore: Number(form.get("bufferBefore") || 0),
       bufferAfter: Number(form.get("bufferAfter") || 0),
       capacity: Number(form.get("capacity") || 1),
-      priceCents: Number(form.get("priceCents") || 0),
+      priceCents,
       minNoticeHours: Number(form.get("minNoticeHours") || 1),
       maxAdvanceDays: Number(form.get("maxAdvanceDays") || 60),
       professionalIds: form.getAll("professionalIds").map(String),
+      variantId,
     };
     const offering = id ? await updateOffering(db, id, input) : await createOffering(db, workspace.id, input);
-    return { ok: true, offering };
+    return { ok: true, offering, variantId };
   } catch (error) {
-    if (error instanceof CatalogError) return { ok: false, error: error.message };
+    if (error instanceof CatalogError) return { ok: false, error: error.message, creationKey };
     throw error;
   }
 }
 
+function ProductSetup({ initialVariantId, priceCents, creationKey, currency }: {
+  initialVariantId: string; priceCents: number; creationKey: string; currency: string;
+}) {
+  const bridge = useAppBridge();
+  const [mode, setMode] = useState<"existing" | "new">("existing");
+  const [variantId, setVariantId] = useState(initialVariantId);
+  const [label, setLabel] = useState("");
+  const [choosing, setChoosing] = useState(false);
+  const [pickerError, setPickerError] = useState("");
+  // Already linked to a product: keep the picker collapsed so editing an unrelated field can't accidentally relink it.
+  const [locked, setLocked] = useState(Boolean(initialVariantId));
+
+  async function chooseVariant() {
+    setPickerError(""); setChoosing(true);
+    try {
+      const selection = await bridge.resourcePicker({
+        type: "variant", action: "select", multiple: false, filter: { query: "status:active" },
+        selectionIds: variantId.startsWith("gid://") ? [{ id: variantId }] : undefined,
+      });
+      const selected = selection?.[0];
+      if (selected) { setVariantId(selected.id); setLabel(selected.displayName || selected.product.title || selected.title); setMode("existing"); }
+    } catch {
+      setPickerError("Shopify's product picker could not open. Retry, or enter a variant ID below.");
+    } finally { setChoosing(false); }
+  }
+
+  if (priceCents <= 0) return <Text as="p" tone="subdued">Free offering — no Shopify product needed. Set a price above to link one.</Text>;
+
+  return <div className="bkn-field">
+    <input type="hidden" name="creationKey" value={creationKey} />
+    {locked ? <>
+      <input type="hidden" name="productMode" value="existing" /><input type="hidden" name="variantId" value={variantId} />
+      <p>✓ Linked to a Shopify product.</p>
+      <Button onClick={() => setLocked(false)}>Change linked product</Button>
+    </> : <>
+      <fieldset className="bkn-options"><legend>Shopify product for paid bookings</legend>
+        <RadioButton name="productMode" value="existing" label="Choose an existing product" checked={mode === "existing"} onChange={() => setMode("existing")} />
+        <RadioButton name="productMode" value="new" label="Create a new booking product" checked={mode === "new"} onChange={() => setMode("new")} />
+      </fieldset>
+      {mode === "existing" ? <>
+        <input type="hidden" name="variantId" value={variantId} />
+        <p>{label || (variantId ? "A Shopify product variant is linked." : "Choose the product variant customers will purchase.")}</p>
+        <Button onClick={chooseVariant} loading={choosing} disabled={choosing}>{choosing ? "Opening Shopify…" : variantId ? "Change Shopify product" : "Choose Shopify product"}</Button>
+        {pickerError && <p className="bkn-error" role="alert">{pickerError}</p>}
+        <small>Booknetic verifies the active variant and price (in {currency}) when you save.</small>
+        <details><summary>Enter a variant ID manually</summary>
+          <TextField label="Shopify product variant ID" id="manualVariantId" value={variantId}
+            onChange={(value) => { setVariantId(value); setLabel(""); }} placeholder="gid://shopify/ProductVariant/..." autoComplete="off" />
+        </details>
+      </> : <p>Saving creates one Shopify product at this price and publishes it to your Online Store. Retrying this form reuses the same product.</p>}
+    </>}
+  </div>;
+}
+
 export default function Catalog() {
-  const { offerings, sites, professionals, linkedByOffering } = useLoaderData<typeof loader>();
+  const { offerings, sites, professionals, linkedByOffering, currency, creationKey: loaderCreationKey } = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
   const navigation = useNavigation();
   const [editingId, setEditingId] = useState<string | null>(null);
   const editing = offerings.find((o) => o.id === editingId) as Record<string, unknown> | undefined;
   const linkedIds = editing ? linkedByOffering[editing.id as string] ?? [] : [];
+  const [priceCents, setPriceCents] = useState(String(editing?.priceCents ?? 0));
+  const creationKey = actionData && !actionData.ok ? actionData.creationKey || loaderCreationKey : loaderCreationKey;
+  const themeLink = useFetcher<typeof themeLinkLoader>();
+  useEffect(() => { if (themeLink.data?.url) window.open(themeLink.data.url, "_top"); }, [themeLink.data]);
 
   return <Page title="Events/Services">
     <BlockStack gap="400">
@@ -70,7 +157,8 @@ export default function Catalog() {
           <Text as="h2" variant="headingMd">{editing ? "Edit offering" : "New offering"}</Text>
           {sites.length === 0 ? <EmptyState heading="No sites yet" image="">
             <p>A default site is created automatically the first time you open this page.</p>
-          </EmptyState> : <Form method="post" className="bkn-form" key={editing?.id as string ?? "new"} onSubmit={() => setEditingId(null)}>
+          </EmptyState> : <Form method="post" className="bkn-form" key={editing?.id as string ?? "new"}
+            onSubmit={() => setEditingId(null)}>
             <input type="hidden" name="id" value={editing?.id as string ?? ""} />
             <div className="bkn-field"><label htmlFor="title">Title</label>
               <input id="title" name="title" defaultValue={editing?.title as string} required /></div>
@@ -85,7 +173,7 @@ export default function Catalog() {
               <div className="bkn-field"><label htmlFor="capacity">Capacity</label>
                 <input id="capacity" name="capacity" type="number" min={1} defaultValue={String(editing?.capacity ?? 1)} /></div>
               <div className="bkn-field"><label htmlFor="priceCents">Price (cents)</label>
-                <input id="priceCents" name="priceCents" type="number" min={0} defaultValue={String(editing?.priceCents ?? 0)} /></div>
+                <input id="priceCents" name="priceCents" type="number" min={0} value={priceCents} onChange={(event) => setPriceCents(event.target.value)} /></div>
               <div className="bkn-field"><label htmlFor="bufferBefore">Buffer before (minutes)</label>
                 <input id="bufferBefore" name="bufferBefore" type="number" min={0} defaultValue={String(editing?.bufferBefore ?? 0)} /></div>
               <div className="bkn-field"><label htmlFor="bufferAfter">Buffer after (minutes)</label>
@@ -106,11 +194,16 @@ export default function Catalog() {
                 {`${professional.firstName} ${professional.lastName}`.trim()}
               </label>)}
             </fieldset>
+            <ProductSetup initialVariantId={editing?.variantId as string ?? ""} priceCents={Number(priceCents) || 0} creationKey={creationKey} currency={currency} />
             <InlineStack gap="200">
               <Button submit variant="primary" loading={navigation.state !== "idle"}>{editing ? "Save changes" : "Create offering"}</Button>
               {editing ? <Button onClick={() => setEditingId(null)}>Cancel</Button> : null}
             </InlineStack>
           </Form>}
+          {editing?.variantId ? <Button loading={themeLink.state !== "idle"} disabled={themeLink.state !== "idle"}
+            onClick={() => themeLink.load("/app/catalog/theme-link?variantId=" + encodeURIComponent(editing.variantId as string))}>
+            Add booking widget to theme
+          </Button> : null}
         </BlockStack>
       </Card>
 

@@ -14,6 +14,7 @@ export const offeringInputSchema = z.object({
   minNoticeHours: z.coerce.number().int().min(0).max(8760).default(1),
   maxAdvanceDays: z.coerce.number().int().min(1).max(365).default(60),
   professionalIds: z.array(z.string().min(1)).default([]),
+  variantId: z.string().trim().min(1).max(200).nullable().default(null),
 });
 
 export type OfferingInput = z.input<typeof offeringInputSchema>;
