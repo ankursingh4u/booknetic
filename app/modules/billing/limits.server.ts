@@ -9,7 +9,7 @@ const EXEMPT_PATHS = new Set(["/app/billing"]);
  * building the mechanism. The billing page itself is always exempt, or an unpaid shop could
  * never reach the page that lets them pay. Fails open: this check runs on every admin request,
  * so an Admin API hiccup must never 500 the whole admin out from under a paying merchant. */
-export async function requireActivePlan(pathname: string, db: BillingDbForSync, workspaceId: string, admin: AdminGraphqlClient) {
+export async function requireActivePlan(pathname: string, db: BillingDbForSync, workspaceId: string, admin: AdminGraphqlClient, search = "") {
   if (process.env.BILLING_ENFORCEMENT !== "true") return { active: true, subscriptionName: null };
 
   let result: { active: boolean; subscriptionName: string | null };
@@ -20,6 +20,6 @@ export async function requireActivePlan(pathname: string, db: BillingDbForSync, 
     return { active: true, subscriptionName: null };
   }
 
-  if (!result.active && !EXEMPT_PATHS.has(pathname)) throw redirect("/app/billing");
+  if (!result.active && !EXEMPT_PATHS.has(pathname)) throw redirect("/app/billing" + search);
   return result;
 }

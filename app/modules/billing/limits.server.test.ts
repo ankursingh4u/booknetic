@@ -40,6 +40,16 @@ describe("requireActivePlan", () => {
       .rejects.toMatchObject({ status: 302 });
   });
 
+  it("preserves the shop/host query string when redirecting to billing", async () => {
+    const db = fakeDb();
+    try {
+      await requireActivePlan("/app/catalog", db as never, "workspace-1", fakeAdmin(false) as never, "?shop=test.myshopify.com&host=abc");
+      expect.unreachable("expected a redirect to be thrown");
+    } catch (response) {
+      expect((response as Response).headers.get("Location")).toBe("/app/billing?shop=test.myshopify.com&host=abc");
+    }
+  });
+
   it("never redirects while already on the billing page, to avoid a loop", async () => {
     const db = fakeDb();
     const result = await requireActivePlan("/app/billing", db as never, "workspace-1", fakeAdmin(false) as never);
